@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T06:12:59.616Z",
+  "generatedAt": "2026-12-02T09:51:20.533Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -36,6 +36,13 @@
       "sha256": "335d99050eac0599650b1f0324bd7a4c79a889ac560adb55ec3ba6224ea17e65",
       "size": 72927,
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
+    },
+    "local.guanwenbo.subagent-board": {
+      "version": "0.1.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.0.piplug",
+      "sha256": "0b69f4a0785444394bef556c6308c9d0ce36a11bb14676ad23bf1e538a0e145c",
+      "size": 81306,
+      "notes": "首版：右侧工具栏的会话维度 subagent 看板——按会话列出 Task 委派（agent/模型/状态/轮次/工具数/最近工具/检查点新鲜度/用时），读会话记录只读解析，不控制任何 agent"
     }
   }
 }
