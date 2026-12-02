@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1420">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>会话指挥中心</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="topbar">
+  <button id="back" class="iconbtn" hidden aria-label="返回">‹</button>
+  <h1 id="title">会话指挥中心</h1>
+  <span id="conn" class="conn" title="连接状态">●</span>
+  <button id="bell" class="iconbtn bell" title="开启通知">🔔</button>
+</header>
+
+<main id="list-view">
+  <div id="sessions" class="cards"></div>
+  <p id="list-empty" class="empty" hidden>暂无会话</p>
+</main>
+
+<main id="detail-view" hidden>
+  <div id="detail-meta" class="meta"></div>
+  <div class="meta-actions"><button id="shot" class="ghost small">📷 看屏幕</button></div>
+  <button id="load-earlier" class="ghost" hidden>加载更早消息</button>
+  <div id="messages" class="messages"></div>
+  <div id="plans" class="plans"></div>
+  <form id="composer">
+    <textarea id="prompt" rows="1" placeholder="给这个会话下指令…" enterkeyhint="send"></textarea>
+    <div class="composer-btns">
+      <button type="button" id="abort" class="danger">停止</button>
+      <button type="submit" id="send" class="primary">发送</button>
+    </div>
+  </form>
+</main>
+
+<div id="shot-overlay" hidden>
+  <div class="shot-bar"><span>桌面截屏</span><button id="shot-refresh" class="ghost small">刷新</button><button id="shot-close" class="ghost small">关闭</button></div>
+  <img id="shot-img" alt="桌面截屏">
+  <p id="shot-error" class="empty" hidden></p>
+</div>
+
+<div id="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

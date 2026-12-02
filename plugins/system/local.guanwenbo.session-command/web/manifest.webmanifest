@@ -1,0 +1,12 @@
+{
+  "name": "会话指挥中心",
+  "short_name": "会话指挥",
+  "description": "手机远程指挥 PI-Desktop 会话",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1420",
+  "theme_color": "#0f1420",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

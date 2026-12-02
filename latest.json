@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-19T09:27:52.222Z",
+  "generatedAt": "2026-12-02T06:12:59.616Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -29,6 +29,13 @@
       "sha256": "774138f16ed46e2d34d1ab57cee19360dcfd6498d0a7ef12516d212cb1800e9a",
       "size": 53790,
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
+    },
+    "local.guanwenbo.session-command": {
+      "version": "0.3.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.3.0.piplug",
+      "sha256": "335d99050eac0599650b1f0324bd7a4c79a889ac560adb55ec3ba6224ea17e65",
+      "size": 72927,
+      "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     }
   }
 }
