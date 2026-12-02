@@ -1,0 +1,30 @@
+README.md
+  h_b98c004121ae66 169
+plugins/agent/local.guanwenbo.subagent-board/README.md
+  h_b98c004121ae66 1-94
+plugins/agent/local.guanwenbo.subagent-board/lib/ledger.js
+  h_b98c004121ae66 1-325
+plugins/agent/local.guanwenbo.subagent-board/lib/session-store.js
+  h_b98c004121ae66 1-242
+plugins/agent/local.guanwenbo.subagent-board/main.js
+  h_b98c004121ae66 1-332
+plugins/agent/local.guanwenbo.subagent-board/manifest.json
+  h_b98c004121ae66 1-93
+plugins/agent/local.guanwenbo.subagent-board/views/board.html
+  h_b98c004121ae66 1-400
+plugins/agent/local.guanwenbo.subagent-board/views/board.js
+  h_b98c004121ae66 1-749
+scripts/check.mjs
+  h_b98c004121ae66 63-65,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed97a74485c5784e72b0cc50a44a715c0dbc0bfe",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
