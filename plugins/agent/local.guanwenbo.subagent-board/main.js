@@ -1,0 +1,332 @@
+/**
+ * Subagent 看板 — PI-Desktop 插件入口。
+ *
+ * 面板（work panel 视图）只负责画，数据全在这里算：
+ *   board.snapshot  列出会话 + 每个会话的 delegation 快照（按会话归组）
+ *   board.detail    单个 delegation 的完整任务简报与报告
+ *
+ * 数据来源，以及为什么必须是这两处：
+ *   · 会话清单 / 标题 / 最后活动时间 → pi.session.list（session.read.all）
+ *   · delegation 明细 → 本应用自己的会话记录 sessions/<id>.jsonl（只读）
+ * 宿主没有给插件开放 subagent 运行时 API（sidecar 的 agent.getStatus 只回
+ * isRunning 一类的回合级字段，也不在插件允许的通道里），所以「进行到哪一步」
+ * 只能取最后一次落盘的上报：Task 启动时的快照、父会话每次 TaskWait/TaskList
+ * 查询带回来的检查点、以及结束时的结算。视图必须如实标注这一点。
+ *
+ * 只读：不写文件、不启动/停止/干预任何 agent、不出网。
+ */
+const store = require("./lib/session-store");
+
+const VIEW_ID = "subagent-board";
+const OPEN_COMMAND = "subagent-board.open";
+
+const DEFAULT_REFRESH_MS = 1500;
+const DEFAULT_SCAN_HOURS = 72;
+const DEFAULT_MAX_SESSIONS = 80;
+/** 一次快照最多解析多少个「变了」的会话；其余留给下一轮，首屏不会被拖死。 */
+const CHANGED_BUDGET = 6;
+/** 会话清单缓存窗口：面板 1.5s 一轮，没必要每轮都问宿主。 */
+const SESSION_LIST_TTL_MS = 8000;
+
+const state = {
+  sessionList: null,
+  sessionListAt: 0,
+};
+
+let openCommandRegistered = false;
+
+async function pluginLocale() {
+  for (const read of [
+    () => pi.app?.getLocale?.(),
+    async () => (await pi.app?.getAppearance?.())?.locale,
+  ]) {
+    try {
+      const value = await read();
+      if (typeof value === "string" && value !== "") return value;
+    } catch {
+      // 继续用下一个来源
+    }
+  }
+  return "en";
+}
+
+function isZh(locale) {
+  return String(locale ?? "").toLowerCase().startsWith("zh");
+}
+
+async function onLoad() {
+  const locale = await pluginLocale();
+  const title = isZh(locale) ? "Subagent 看板: 在右侧打开" : "Subagent Board: Open in the work panel";
+  await pi.commands.register({
+    id: OPEN_COMMAND,
+    title,
+    keywords: ["subagent", "delegation", "task", "看板", "子代理"],
+    run: async () => {
+      const active = await safeActiveSession();
+      await pi.ui.revealView({
+        viewId: VIEW_ID,
+        ...(active === null ? {} : { location: active.sessionId }),
+      });
+    },
+  });
+  openCommandRegistered = true;
+}
+
+async function onUnload() {
+  if (!openCommandRegistered) return;
+  openCommandRegistered = false;
+  await pi.commands.unregister(OPEN_COMMAND);
+  state.sessionList = null;
+}
+
+async function safeActiveSession() {
+  try {
+    const snapshot = await pi.session.getActive();
+    const sessionId = typeof snapshot?.sessionId === "string" ? snapshot.sessionId.trim() : "";
+    return sessionId === "" ? null : { sessionId };
+  } catch {
+    return null;
+  }
+}
+
+async function readSettings() {
+  let settings = {};
+  try {
+    settings = (await pi.plugin.getSettings()) ?? {};
+  } catch {
+    settings = {};
+  }
+  return {
+    refreshMs: clampInt(settings.refreshMs, 600, 10000, DEFAULT_REFRESH_MS),
+    scanHours: clampInt(settings.scanHours, 1, 720, DEFAULT_SCAN_HOURS),
+    maxSessions: clampInt(settings.maxSessions, 20, 400, DEFAULT_MAX_SESSIONS),
+  };
+}
+
+function clampInt(value, min, max, fallback) {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(numeric)));
+}
+
+async function onPanelInvoke(channel, payload) {
+  if (channel === "board.snapshot") return buildSnapshot(payload);
+  if (channel === "board.detail") return buildDetail(payload);
+  throw new Error(`unknown channel: ${String(channel)}`);
+}
+
+function buildDetail(payload) {
+  const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
+  const key = typeof payload?.key === "string" ? payload.key.trim() : "";
+  if (sessionId === "" || key === "") throw new Error("board.detail requires sessionId and key");
+  const detail = store.detail(sessionId, key);
+  // report 可能很长，视图只渲染窗口内的一段，这里先截断，避免把 MB 级文本推过桥。
+  return {
+    sessionId,
+    key,
+    brief: truncate(detail?.brief ?? "", 4000),
+    report: truncate(detail?.report ?? "", 12000),
+    error: detail?.error ?? null,
+  };
+}
+
+/**
+ * 会话清单：优先问宿主（有标题、项目、最后活动时间），
+ * 宿主不可用时退回到会话目录里的文件名，至少让看板能用。
+ */
+async function listSessions(settings) {
+  const now = Date.now();
+  if (state.sessionList !== null && now - state.sessionListAt < SESSION_LIST_TTL_MS) {
+    return state.sessionList;
+  }
+
+  const files = store.listSessionFiles();
+  const byId = new Map(files.files.map((file) => [file.sessionId, file]));
+  const sessions = [];
+  let source = "files";
+
+  try {
+    // 不传参数：宿主的 session.list 会严格校验入参，多传字段会被直接拒绝。
+    const result = await pi.session.list();
+    const rows = Array.isArray(result?.sessions) ? result.sessions : Array.isArray(result) ? result : [];
+    for (const row of rows) {
+      const sessionId = String(row?.sessionId ?? row?.id ?? "").trim();
+      if (sessionId === "") continue;
+      sessions.push({
+        sessionId,
+        title: String(row?.title ?? "").trim(),
+        projectPath: typeof row?.projectPath === "string" ? row.projectPath : null,
+        updatedAt: parseTime(row?.updatedAt) ?? parseTime(row?.createdAt),
+        messageCount: typeof row?.messageCount === "number" ? row.messageCount : null,
+        hasTranscript: byId.has(sessionId),
+      });
+    }
+    if (sessions.length > 0) source = "host";
+  } catch {
+    // 宿主不可用就用文件兜底
+  }
+
+  if (source === "files") {
+    for (const file of files.files) {
+      sessions.push({
+        sessionId: file.sessionId,
+        title: "",
+        projectPath: null,
+        updatedAt: file.mtimeMs,
+        messageCount: null,
+        hasTranscript: true,
+      });
+    }
+  }
+
+  sessions.sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
+  const value = { source, sessions, transcriptsAvailable: files.available, at: now };
+  state.sessionList = value;
+  state.sessionListAt = now;
+  return value;
+}
+
+function parseTime(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value !== "") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+async function buildSnapshot(payload) {
+  const settings = await readSettings();
+  const selectedId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
+  const listing = await listSessions(settings);
+  const cutoff = Date.now() - settings.scanHours * 3600 * 1000;
+
+  // 候选会话：最近活动在窗口内的（运行中的委派不会被时间窗口挡住 ——
+  // 只要它的记录文件在这个会话里，扫描时自然会被读出来）。
+  const candidates = listing.sessions
+    .filter((session) => session.hasTranscript && (session.updatedAt ?? 0) >= cutoff)
+    .slice(0, settings.maxSessions);
+
+  const index = new Map();
+  const order = [];
+  for (const session of candidates) {
+    index.set(session.sessionId, session);
+    order.push(session.sessionId);
+  }
+
+  // 选中的会话永远排在最前面，先解析它，面板一打开就是准的。
+  const queue = [];
+  if (selectedId !== "" && !index.has(selectedId)) {
+    index.set(selectedId, { sessionId: selectedId, title: "", projectPath: null, updatedAt: null, messageCount: null, hasTranscript: true });
+  }
+  if (selectedId !== "") queue.push(selectedId);
+  for (const sessionId of order) if (sessionId !== selectedId) queue.push(sessionId);
+
+  const refreshed = new Map();
+  let pending = 0;
+  let budget = CHANGED_BUDGET;
+  for (const sessionId of queue.slice(0, settings.maxSessions + 1)) {
+    let changed;
+    try {
+      changed = store.isChanged(sessionId);
+    } catch {
+      continue;
+    }
+    // 先按预算决定要不要解析：剩下的留给下一轮，首屏不会被几十个文件拖成几秒。
+    if (changed) {
+      if (budget <= 0) {
+        pending += 1;
+        continue;
+      }
+      budget -= 1;
+    }
+    try {
+      refreshed.set(sessionId, store.refresh(sessionId));
+    } catch {
+      continue;
+    }
+  }
+  store.prune(new Set(refreshed.keys()));
+
+  const groups = [];
+  const sessions = [];
+  const totals = { running: 0, failed: 0, sessionsWithRunning: 0, scanned: 0, pending };
+
+  for (const [sessionId, result] of refreshed) {
+    const meta = index.get(sessionId) ?? { sessionId, title: "", projectPath: null, updatedAt: null };
+    const delegations = result.delegations ?? [];
+    const stats = result.stats ?? { running: 0, total: 0, failed: 0, truncated: false, lastStartedAt: null, lastCheckpointAt: null };
+    totals.scanned += 1;
+    totals.running += stats.running;
+    totals.failed += stats.failed;
+    if (stats.running > 0) totals.sessionsWithRunning += 1;
+    sessions.push({
+      sessionId,
+      title: meta.title ?? "",
+      projectPath: meta.projectPath ?? null,
+      updatedAt: meta.updatedAt ?? null,
+      running: stats.running,
+      total: stats.total,
+      failed: stats.failed,
+      scanned: true,
+    });
+    if (delegations.length === 0) continue;
+    groups.push({
+      sessionId,
+      title: meta.title ?? "",
+      projectPath: meta.projectPath ?? null,
+      updatedAt: meta.updatedAt ?? null,
+      stats,
+      delegations,
+    });
+  }
+
+  // 没扫到的会话也带上（计数为未知），让选择器能点开、也不会凭空消失。
+  // 上限是为了让桥消息别因为几百个会话变成几 MB。
+  const PICKER_EXTRA = 120;
+  const listed = new Set(sessions.map((session) => session.sessionId));
+  let extra = 0;
+  for (const session of listing.sessions) {
+    if (extra >= PICKER_EXTRA) break;
+    if (listed.has(session.sessionId)) continue;
+    listed.add(session.sessionId);
+    extra += 1;
+    sessions.push({
+      sessionId: session.sessionId,
+      title: session.title ?? "",
+      projectPath: session.projectPath ?? null,
+      updatedAt: session.updatedAt ?? null,
+      running: null,
+      total: null,
+      failed: null,
+      scanned: false,
+      hasTranscript: session.hasTranscript === true,
+    });
+  }
+
+  groups.sort((left, right) => (right.stats.running - left.stats.running) || ((right.updatedAt ?? 0) - (left.updatedAt ?? 0)));
+  sessions.sort((left, right) => ((right.running ?? -1) - (left.running ?? -1)) || ((right.updatedAt ?? 0) - (left.updatedAt ?? 0)));
+
+  const notes = [];
+  if (!listing.transcriptsAvailable) notes.push({ code: "transcriptsUnavailable" });
+  if (listing.source === "files") notes.push({ code: "sessionListFromFiles" });
+  if (pending > 0) notes.push({ code: "warmingUp", params: { pending } });
+  if (candidates.length >= settings.maxSessions) notes.push({ code: "scanTruncated", params: { max: settings.maxSessions } });
+
+  return {
+    generatedAt: Date.now(),
+    settings,
+    selectedSessionId: selectedId === "" ? null : selectedId,
+    sessions,
+    groups,
+    totals,
+    notes,
+  };
+}
+
+function truncate(text, max) {
+  const value = String(text ?? "").replace(/\r/g, "");
+  return value.length <= max ? value : `${value.slice(0, max)}\n…`;
+}
+
+module.exports = { onLoad, onUnload, onPanelInvoke };

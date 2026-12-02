@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "local.guanwenbo.subagent-board",
+  "name": "Subagent 看板",
+  "version": "0.1.0",
+  "description": "以会话为单位看 subagent：哪个会话在跑、跑的是哪些 subagent、到哪一步了。只读，不控制任何 agent。",
+  "i18n": {
+    "en": {
+      "name": "Subagent Board",
+      "description": "Session-by-session view of subagents: which conversations are delegating, which subagents are running, and how far each one got. Read-only; it never controls an agent.",
+      "safetyNotes": "Read-only. session.read.all reads the session list (titles, project, timestamps) so delegations can be grouped by conversation. fs.read is used to read this app's own session transcripts under ~/.pi-desktop/sessions/<id>.jsonl, where each delegation's agent, brief, model, status, turns and tool counts are recorded; the host exposes no subagent runtime API to plugins. Nothing is written, no agent is started, stopped or steered, and there is no network access. Progress shown for a running subagent is the last checkpoint that reached the transcript, not a live stream."
+    },
+    "zh-CN": {
+      "name": "Subagent 看板",
+      "description": "以会话为单位看 subagent：哪个会话在跑、跑的是哪些 subagent、到哪一步了。只读，不控制任何 agent。",
+      "safetyNotes": "只读。session.read.all 读取会话清单（标题、项目、时间），用于按会话归组；fs.read 读取本应用自己的会话记录 ~/.pi-desktop/sessions/<id>.jsonl，delegation 的 agent、任务简报、模型、状态、轮次与工具调用数只记录在那里，宿主没有给插件开放 subagent 运行时 API。不写任何文件、不启动/停止/干预任何 agent、无网络访问。运行中显示的进度是「最后一次落盘上报」，不是逐 token 实时流。"
+    }
+  },
+  "author": "guanwenbo",
+  "main": "main.js",
+  "contributes": {
+    "views": [
+      {
+        "id": "subagent-board",
+        "title": {
+          "en": "Subagents",
+          "zh-CN": "Subagents"
+        },
+        "icon": "workflow",
+        "entry": "views/board.html",
+        "order": 46
+      }
+    ],
+    "commands": [
+      {
+        "id": "subagent-board.open",
+        "title": "Subagent 看板: 在右侧打开",
+        "keywords": [
+          "subagent",
+          "agent",
+          "delegation",
+          "task",
+          "看板",
+          "子代理"
+        ],
+        "category": "Subagent"
+      }
+    ],
+    "settings": [
+      {
+        "key": "refreshMs",
+        "title": "刷新间隔（毫秒）/ Refresh interval (ms)",
+        "description": "看板轮询会话记录的间隔，600–10000；只有会话记录真的变了才会重新解析 / How often the board probes session transcripts (600–10000); a probe only re-parses a file that changed.",
+        "type": "number",
+        "default": 1500
+      },
+      {
+        "key": "scanHours",
+        "title": "只看最近多少小时的会话 / Scan window (hours)",
+        "description": "1–720。窗口外的会话不参与扫描，运行中的会话始终包含 / 1–720. Sessions outside the window are skipped; sessions with a running subagent are always included.",
+        "type": "number",
+        "default": 72
+      },
+      {
+        "key": "maxSessions",
+        "title": "最多扫描多少个会话 / Max sessions scanned",
+        "description": "20–400。按最近活动排序后截断，超出部分在看板里标注 / 20–400. Applied after sorting by recent activity; the board notes when it truncates.",
+        "type": "number",
+        "default": 80
+      }
+    ]
+  },
+  "permissions": [
+    "ui.view",
+    "session.read.all",
+    "fs.read"
+  ],
+  "fs": {
+    "read": {
+      "root": "workspace",
+      "scope": [
+        "**/*.jsonl"
+      ]
+    }
+  },
+  "engines": {
+    "piDesktop": ">=0.17.0"
+  },
+  "activationEvents": [
+    "onStartup",
+    "onCommand:subagent-board.open"
+  ]
+}

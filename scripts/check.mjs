@@ -60,6 +60,9 @@ export const PERMISSION_RISK = {
   "session.read": "high",
   "mcp.server.local": "high",
   "mcp.server.remote": "high",
+  "session.read.all": "high",
+  "session.update.all": "high",
+  "session.delete.all": "high",
   "agent.extension": "high",
   "fs.read": "medium",
   "clipboard.read": "medium",
@@ -71,6 +74,7 @@ export const PERMISSION_RISK = {
   "models.list": "medium",
   "usage.read": "medium",
   "ui.panel": "low",
+  "ui.view": "low",
   "ui.theme": "low",
   notify: "low",
   // 旧命名：仍能加载，但宿主会把范围降到「什么都不能」。

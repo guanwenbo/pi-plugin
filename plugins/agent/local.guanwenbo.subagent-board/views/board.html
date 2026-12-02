@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="pi-plugin-chrome" content="v2" />
+    <title>Subagents</title>
+    <script src="./board.js" defer></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #17171a;
+        --surface: #202024;
+        --surface-2: #26262b;
+        --fg: #f4f4f5;
+        --muted: color-mix(in oklab, #f4f4f5 56%, transparent);
+        --faint: color-mix(in oklab, #f4f4f5 38%, transparent);
+        --border: color-mix(in oklab, #f4f4f5 11%, transparent);
+        --accent: #6ea8fe;
+        --run: #4ade80;
+        --fail: #f87171;
+        --stop: #fbbf24;
+      }
+      :root[data-base="light"] {
+        color-scheme: light;
+        --bg: #ffffff;
+        --surface: #f7f7f8;
+        --surface-2: #efeff1;
+        --fg: #1a1c1f;
+        --muted: #5b6068;
+        --faint: #878d96;
+        --border: color-mix(in oklab, #1a1c1f 12%, transparent);
+        --accent: #1f6feb;
+        --run: #15803d;
+        --fail: #b91c1c;
+        --stop: #a16207;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        /* 停靠在右侧工具栏时是 0px，独立窗口里是 46px。 */
+        padding: var(--pi-plugin-titlebar-height, 0px) 0 0;
+        font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+        overflow: hidden;
+      }
+      #app {
+        height: calc(100dvh - var(--pi-plugin-titlebar-height, 0px));
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+      }
+
+      /* ---------------------------------------------------------------- header */
+      .bar {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 10px 6px;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg);
+      }
+      .session-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-width: 0;
+        padding: 5px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .session-btn:hover { background: var(--surface-2); }
+      .session-btn .label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .session-btn .chev { color: var(--faint); font-size: 10px; }
+      .follow-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--faint);
+        flex: none;
+      }
+      .follow-dot[data-follow="on"] { background: var(--accent); }
+
+      .chips { display: flex; gap: 6px; }
+      .chip {
+        flex: 1;
+        padding: 3px 6px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--muted);
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .chip[aria-pressed="true"] {
+        border-color: var(--border);
+        background: var(--surface-2);
+        color: var(--fg);
+      }
+      .chip b { font-weight: 600; }
+
+      /* ---------------------------------------------------------------- picker */
+      .picker {
+        position: absolute;
+        inset: 0 var(--pi-plugin-titlebar-height, 0px);
+        top: var(--pi-plugin-titlebar-height, 0px);
+        z-index: 20;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        background: var(--bg);
+        border-bottom: 1px solid var(--border);
+      }
+      .picker[hidden] { display: none; }
+      .picker-head {
+        display: flex;
+        gap: 6px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .picker-head input {
+        flex: 1;
+        min-width: 0;
+        padding: 5px 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+      }
+      .picker-list {
+        margin: 0;
+        padding: 4px 6px 12px;
+        list-style: none;
+        overflow: auto;
+      }
+      .picker-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .picker-row:hover { background: var(--surface); }
+      .picker-row[aria-selected="true"] { background: var(--surface-2); border-color: var(--border); }
+      .picker-row .title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .picker-row .meta { color: var(--faint); font-size: 11px; white-space: nowrap; }
+      .picker-row .count {
+        min-width: 22px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--muted);
+        font-size: 11px;
+        text-align: center;
+      }
+      .picker-row .count[data-running="yes"] { background: color-mix(in oklab, var(--run) 22%, transparent); color: var(--run); }
+
+      /* ------------------------------------------------------------------ list */
+      main {
+        overflow: auto;
+        padding: 8px 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .group-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin: 2px 0 -2px;
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+      .group-head .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+      .group-head button {
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .card[data-status="running"] { border-color: color-mix(in oklab, var(--run) 45%, var(--border)); }
+      .card[data-status="failed"] { border-color: color-mix(in oklab, var(--fail) 40%, var(--border)); }
+      .card-head {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: center;
+        width: 100%;
+        padding: 8px 10px;
+        border: 0;
+        background: none;
+        color: var(--fg);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--faint);
+        flex: none;
+      }
+      .card[data-status="running"] .status-dot { background: var(--run); animation: pulse 1.6s ease-in-out infinite; }
+      .card[data-status="failed"] .status-dot { background: var(--fail); }
+      .card[data-status="stopped"] .status-dot,
+      .card[data-status="aborted"] .status-dot { background: var(--stop); }
+      .card[data-status="completed"] .status-dot { background: color-mix(in oklab, var(--run) 55%, var(--faint)); }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+      .card-title { min-width: 0; }
+      .card-title .name {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+      }
+      .card-title .agent { font-weight: 560; }
+      .card-title .state { color: var(--muted); font-size: 11px; }
+      .card-title .desc {
+        color: var(--muted);
+        font-size: 11.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card-title .elapsed { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 11px; }
+
+      .card-progress {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        padding: 0 10px 8px 26px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .card-progress .k { color: var(--faint); }
+      .card-progress .warn { color: var(--stop); }
+
+      .card-body {
+        border-top: 1px solid var(--border);
+        padding: 8px 10px 10px;
+        display: grid;
+        gap: 6px;
+      }
+      .card-body[hidden] { display: none; }
+      .card-body h4 {
+        margin: 0;
+        color: var(--faint);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .card-body pre {
+        margin: 0;
+        max-height: 260px;
+        overflow: auto;
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg);
+        font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .card-body .error {
+        border-left: 2px solid var(--fail);
+        padding-left: 8px;
+        color: var(--fail);
+        font-size: 11.5px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 2px 10px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .kv dt { color: var(--faint); }
+      .kv dd { margin: 0; overflow-wrap: anywhere; }
+
+      .empty {
+        padding: 18px 10px;
+        color: var(--muted);
+        text-align: center;
+        font-size: 12px;
+      }
+      .empty .sub { color: var(--faint); font-size: 11px; margin-top: 4px; }
+
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px;
+        border-top: 1px solid var(--border);
+        color: var(--faint);
+        font-size: 10.5px;
+      }
+      footer .spacer { flex: 1; }
+      footer button {
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font: inherit;
+        cursor: pointer;
+        padding: 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px; height: 1px;
+        padding: 0; margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="bar">
+        <button type="button" class="session-btn" id="session-btn" aria-expanded="false" aria-controls="picker">
+          <span class="follow-dot" id="follow-dot" data-follow="on"></span>
+          <span class="label" id="session-label">…</span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div class="chips" role="group" id="chips">
+          <button type="button" class="chip" data-filter="running" aria-pressed="false">
+            <span data-i18n="filterRunning">运行中</span> <b id="count-running">0</b>
+          </button>
+          <button type="button" class="chip" data-filter="all" aria-pressed="true">
+            <span data-i18n="filterAll">全部</span> <b id="count-total">0</b>
+          </button>
+          <button type="button" class="chip" data-filter="failed" aria-pressed="false">
+            <span data-i18n="filterFailed">失败</span> <b id="count-failed">0</b>
+          </button>
+        </div>
+      </header>
+
+      <div class="picker" id="picker" hidden>
+        <div class="picker-head">
+          <input id="picker-search" type="search" autocomplete="off" spellcheck="false" />
+        </div>
+        <ul class="picker-list" id="picker-list"></ul>
+      </div>
+
+      <main id="list">
+        <div class="empty" id="boot">…</div>
+      </main>
+
+      <footer>
+        <span id="foot-source">—</span>
+        <span class="spacer"></span>
+        <span id="foot-updated"></span>
+        <button type="button" id="foot-refresh" data-i18n="refresh">刷新</button>
+      </footer>
+    </div>
+  </body>
+</html>
