@@ -1,0 +1,40 @@
+latest.json
+  h_b98c004121ae66 3,32-38
+plugins/system/local.guanwenbo.session-command/README.md
+  h_b98c004121ae66 1-50
+plugins/system/local.guanwenbo.session-command/main.js
+  h_b98c004121ae66 1-726
+plugins/system/local.guanwenbo.session-command/manifest.json
+  h_b98c004121ae66 1-32
+plugins/system/local.guanwenbo.session-command/netfix/REPAIR.md
+  h_b98c004121ae66 1-54
+plugins/system/local.guanwenbo.session-command/netfix/dns-setup.sh
+  h_b98c004121ae66 1-37
+plugins/system/local.guanwenbo.session-command/netfix/dns-teardown.sh
+  h_b98c004121ae66 1-23
+plugins/system/local.guanwenbo.session-command/netfix/install-deps.sh
+  h_b98c004121ae66 1-27
+plugins/system/local.guanwenbo.session-command/renderer/index.html
+  h_b98c004121ae66 1-285
+plugins/system/local.guanwenbo.session-command/web/app.js
+  h_b98c004121ae66 1-377
+plugins/system/local.guanwenbo.session-command/web/icon.svg
+  h_b98c004121ae66 1-7
+plugins/system/local.guanwenbo.session-command/web/index.html
+  h_b98c004121ae66 1-52
+plugins/system/local.guanwenbo.session-command/web/manifest.webmanifest
+  h_b98c004121ae66 1-12
+plugins/system/local.guanwenbo.session-command/web/style.css
+  h_b98c004121ae66 1-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dfb9e23f5f79c9e68b7145c0679ea126737dad7e",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
