@@ -595,7 +595,8 @@
         body.appendChild(node("h4", "", t("report")));
         body.appendChild(node("pre", "is-report", cached.report));
       }
-      if (!cached.brief && !cached.report && !delegation.error) {
+      var hasRows = Array.isArray(cached.rows) && cached.rows.length > 0;
+      if (!cached.brief && !cached.report && !hasRows && !delegation.error) {
         body.appendChild(node("div", "empty", t("dEmpty")));
       }
     }

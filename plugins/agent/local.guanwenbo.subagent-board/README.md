@@ -173,6 +173,12 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
   改成宿主签名后，用「宿主形状」的 `pi.net.fetch` 桩复测：1 次宿主调用拿到 latest.json（bodyText），
   二进制走原生 fetch，sha256/size 校验通过 → 解包 9 个文件 → 覆盖 target（manifest 0.1.9，含 lib/steps.js）。
 
+- 实时条目 key 修复（0.1.11）：实时委派和落盘账本之前用了两套 key（`live:<id>` / `d:<id>`），
+  `board.detail` 按 key 查账本永远 miss，导致卡片只有「工具名 + 开始/耗时」，简报和步骤行都空着。
+  合并时改用账本 key 后，用真会话（33e40f47，170 步的 code-reviewer 委派）复测：卡片 key
+  `d:981817f…`、`board.detail` 返回 brief 4002 字符 + **170 步**，首屏几行是
+  `运行 cd … | exit 0`、`思考 …`、`回复 ## 完成 — 老会员…`。
+
 ## 宿主校验结果（`PluginCheck`）
 
 通过，两条预期警告，都是事实而不是噪音：

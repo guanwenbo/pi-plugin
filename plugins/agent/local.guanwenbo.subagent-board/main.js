@@ -370,6 +370,10 @@ function mergeLiveDelegations(recorded, live) {
         : {
             ...base,
             ...item,
+            // key 必须沿用账本那条（`d:<delegationId>`）：board.detail 是按它查账本的，
+            // 用实时的 `live:` 前缀会永远查不到，简报和步骤就都空了。
+            key: base.key,
+            callId: base.callId,
             briefPreview: base.briefPreview ?? "",
             hasReport: base.hasReport === true,
             label: base.label ?? "",
@@ -428,7 +432,12 @@ function buildDetail(payload) {
   const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
   const key = typeof payload?.key === "string" ? payload.key.trim() : "";
   if (sessionId === "" || key === "") throw new Error("board.detail requires sessionId and key");
-  const detail = store.detail(sessionId, key);
+  let detail = store.detail(sessionId, key);
+  if (detail === null) {
+    // 实时条目可能带着 `live:<delegationId>` 的 key 过来（账本还没这条时），按 id 再找一次。
+    const delegationId = key.startsWith("live:") ? key.slice(5) : key.startsWith("d:") ? key.slice(2) : "";
+    if (delegationId !== "") detail = store.detailByDelegation(sessionId, delegationId);
+  }
   // report 可能很长，视图只渲染窗口内的一段，这里先截断，避免把 MB 级文本推过桥。
   const rows = Array.isArray(detail?.rows) ? detail.rows : [];
   return {

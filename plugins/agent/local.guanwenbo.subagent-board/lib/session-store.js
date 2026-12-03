@@ -214,6 +214,17 @@ function refresh(sessionId) {
   };
 }
 
+/**
+ * 按 delegationId 取详情（实时条目还没落到账本时，key 是 `live:<id>`，走这条兜底）。
+ */
+function detailByDelegation(sessionId, delegationId) {
+  if (typeof delegationId !== "string" || delegationId === "") return null;
+  refresh(sessionId);
+  const entry = cache.get(sessionId);
+  if (entry === undefined || entry.ledger === null) return null;
+  return entry.ledger.detail(`d:${delegationId}`);
+}
+
 /** 单个 delegation 的完整简报与报告（列表快照里只放摘要）。 */
 function detail(sessionId, key) {
   const entry = cache.get(sessionId);
@@ -258,4 +269,4 @@ function isChanged(sessionId) {
   return entry === undefined || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs;
 }
 
-module.exports = { sessionsDir, listSessionFiles, isChanged, refresh, detail, forget, prune };
+module.exports = { sessionsDir, listSessionFiles, isChanged, refresh, detail, detailByDelegation, forget, prune };
