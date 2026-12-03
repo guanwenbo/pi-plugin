@@ -1,0 +1,24 @@
+README.md
+  h_b98c004121ae66 169
+plugins/agent/local.guanwenbo.subagent-board/README.md
+  h_b98c004121ae66 80-83,172-175
+plugins/agent/local.guanwenbo.subagent-board/manifest.json
+  h_b98c004121ae66 5
+plugins/agent/local.guanwenbo.subagent-board/updater.js
+  h_b98c004121ae66 29-37,39-43,45-57,63,65,295
+plugins/diagram/local.guanwenbo.archify/updater.js
+  h_b98c004121ae66 29-37,39-43,45-57,63,65,295
+plugins/diagram/local.guanwenbo.excalidraw-studio/updater.js
+  h_b98c004121ae66 29-37,39-43,45-57,63,65,295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f52ae2a1dbfc8e1a9716b1e59b69787195d259e",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
