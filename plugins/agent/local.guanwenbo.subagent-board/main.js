@@ -48,8 +48,11 @@ const state = {
 };
 
 let commandsRegistered = false;
-/** 一次进程只自动提示一次更新，避免每次热重载都弹。 */
-let updateNoticeShown = false;
+/** 定时器集合，卸载时统一清掉。 */
+const updateTimers = [];
+let updateTimer = null;
+/** 最近一次更新检查的结果，快照里带给视图（页脚显示版本/可更新）。 */
+let updateState = { checkedAt: null, available: false, latest: null, appliedTo: null, error: null };
 
 async function pluginLocale() {
   for (const read of [
@@ -74,7 +77,7 @@ async function onLoad() {
   const locale = await pluginLocale();
   const zh = isZh(locale);
 
-  await pi.commands.register({
+  await safeRegister({
     id: OPEN_COMMAND,
     title: zh ? "Subagent 看板: 在右侧打开" : "Subagent Board: Open in the work panel",
     keywords: ["subagent", "delegation", "task", "看板", "子代理"],
@@ -86,13 +89,13 @@ async function onLoad() {
       });
     },
   });
-  await pi.commands.register({
+  await safeRegister({
     id: CHECK_COMMAND,
     title: zh ? "Subagent 看板: 检查更新" : "Subagent Board: Check for updates",
     keywords: ["subagent", "update", "更新", "升级"],
     run: () => commandCheckUpdate(),
   });
-  await pi.commands.register({
+  await safeRegister({
     id: APPLY_COMMAND,
     title: zh ? "Subagent 看板: 更新插件" : "Subagent Board: Update plugin",
     keywords: ["subagent", "update", "更新", "升级"],
@@ -100,9 +103,8 @@ async function onLoad() {
   });
   commandsRegistered = true;
 
-  // 后台静默查一次：只提示，不自动替换文件 —— 替换后必须重启 PI-Desktop 才生效，
-  // 在用户不知情的时候换掉插件文件，比「提示一句」更差。
-  void safeBackgroundCheck();
+  // 加载后 20 秒查一次，之后周期性复查；默认自动装（设置 autoUpdate 可关）。
+  startUpdateSchedule(await readSettings());
 }
 
 async function onUnload() {
@@ -115,6 +117,7 @@ async function onUnload() {
       // 已经没了就算了
     }
   }
+  stopUpdateSchedule();
   state.sessionList = null;
 }
 
@@ -135,34 +138,118 @@ async function commandCheckUpdate() {
 }
 
 async function commandApplyUpdate() {
-  const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
+  return applyUpdate({ manual: true });
+}
+
+/**
+ * 一轮「查 + 可选自动装」。
+ * trigger 只用于日志（startup / interval / manual）。
+ */
+async function runUpdateCycle(trigger) {
+  try {
+    const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
+    updateState = {
+      checkedAt: Date.now(),
+      available: info.available,
+      latest: info.latest,
+      appliedTo: updateState.appliedTo,
+      error: null,
+    };
+    logEvent("update.checked", { trigger, current: info.current, latest: info.latest, available: info.available });
+    if (!info.available) return info;
+
+    const settings = await readSettings();
+    if (!settings.autoUpdate) {
+      if (updateState.appliedTo === null) {
+        await notifyUser(`${OWN_MANIFEST.name} 有新版 ${info.latest}`, "命令面板执行「Subagent 看板: 更新插件」");
+      }
+      return info;
+    }
+    const applied = await applyUpdate({ info });
+    return { ...info, ...applied };
+  } catch (error) {
+    updateState = { ...updateState, checkedAt: Date.now(), error: String(error?.message ?? error) };
+    logEvent("update.failed", { trigger, error: updateState.error });
+    return null;
+  }
+}
+
+/** 下载 → 校验 → 覆盖自身。manual=true 时把「已是最新」也说出来。 */
+async function applyUpdate(options) {
+  const info = options?.info ?? (await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version));
   if (!info.available || info.entry === null || typeof info.entry !== "object") {
-    await toast(`${OWN_MANIFEST.name} 已是最新（${info.current}）`);
+    if (options?.manual === true) await toast(`${OWN_MANIFEST.name} 已是最新（${info.current}）`);
     return { updated: false, version: info.current };
   }
   const stagingDir = path.join(BACKUP_DIR, "staging");
   const staged = await updater.downloadAndStage(info.entry, stagingDir);
   updater.applyStaged(staged.stagingDir, PLUGIN_DIR, path.join(BACKUP_DIR, `previous-${info.current}`));
-  updateNoticeShown = true;
-  await toast(`已更新到 ${staged.version}，重启 PI-Desktop 生效`);
+  updateState = { ...updateState, available: false, appliedTo: staged.version };
+  logEvent("update.applied", { from: info.current, to: staged.version });
+  await notifyUser(`${OWN_MANIFEST.name} 已更新到 ${staged.version}`, "重启 PI-Desktop 生效");
   return { updated: true, from: info.current, to: staged.version };
 }
 
-async function safeBackgroundCheck() {
+/** 通知优先用 notify（需要 notify 权限），不行就退回 toast，再不行只留日志。 */
+async function notifyUser(title, body) {
   try {
-    const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
-    if (!info.available || updateNoticeShown) return;
-    updateNoticeShown = true;
-    try {
-      await pi.ui.notify({
-        title: `${OWN_MANIFEST.name} 有新版 ${info.latest}`,
-        body: "命令面板执行「Subagent 看板: 更新插件」",
-      });
-    } catch {
-      // notify 不可用（没授 notify 权限 / 宿主版本不同）：静默，命令里仍能查
-    }
+    await pi.ui.notify({ title, body });
+    return true;
   } catch {
-    // 没网或清单不可达：静默
+    // notify 不可用：继续试 toast
+  }
+  try {
+    await pi.ui.showToast(`${title} · ${body}`);
+    return true;
+  } catch {
+    logEvent("update.notifyFailed", { title });
+    return false;
+  }
+}
+
+/**
+ * 加载后 20 秒首查，之后按 updateCheckHours 复查。
+ * 只在加载时查一次是不够的：app 常常连开几天，第一次查的时候新版本可能还没发。
+ */
+function startUpdateSchedule(settings) {
+  stopUpdateSchedule();
+  const first = setTimeout(() => {
+    void runUpdateCycle("startup");
+  }, 20000);
+  if (typeof first.unref === "function") first.unref();
+  const hours = Math.max(1, Math.min(72, settings.updateCheckHours));
+  updateTimer = setInterval(() => {
+    void runUpdateCycle("interval");
+  }, hours * 3600 * 1000);
+  if (typeof updateTimer.unref === "function") updateTimer.unref();
+  updateTimers.push(first, updateTimer);
+}
+
+function stopUpdateSchedule() {
+  for (const timer of updateTimers) {
+    clearTimeout(timer);
+    clearInterval(timer);
+  }
+  updateTimers.length = 0;
+  updateTimer = null;
+}
+
+/** 单条命令注册失败（例如 id 冲突）不应该连带让后面的事情全不执行。 */
+async function safeRegister(spec) {
+  try {
+    await pi.commands.register(spec);
+    return true;
+  } catch (error) {
+    logEvent("command.registerFailed", { id: spec?.id, error: String(error?.message ?? error) });
+    return false;
+  }
+}
+
+function logEvent(event, data) {
+  try {
+    console.log(`[subagent-board] ${event} ${JSON.stringify(data ?? {})}`);
+  } catch {
+    // 日志失败不影响任何功能
   }
 }
 
@@ -195,6 +282,8 @@ async function readSettings() {
     refreshMs: clampInt(settings.refreshMs, 600, 10000, DEFAULT_REFRESH_MS),
     scanHours: clampInt(settings.scanHours, 1, 720, DEFAULT_SCAN_HOURS),
     maxSessions: clampInt(settings.maxSessions, 20, 400, DEFAULT_MAX_SESSIONS),
+    autoUpdate: settings.autoUpdate !== false,
+    updateCheckHours: clampInt(settings.updateCheckHours, 1, 72, 6),
   };
 }
 
@@ -557,6 +646,8 @@ async function buildSnapshot(payload) {
 
   return {
     generatedAt: Date.now(),
+    pluginVersion: OWN_MANIFEST.version,
+    update: updateState,
     settings,
     selectedSessionId: selectedId === "" ? null : selectedId,
     sessions,

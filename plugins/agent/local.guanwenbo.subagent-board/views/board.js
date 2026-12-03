@@ -58,6 +58,10 @@
       note_tailOnly: "{sessions} 个会话记录过大，只读了最近 {mb}MB",
       note_stillReading: "还有 {sessions} 个会话在继续读记录",
       note_noLiveRuntime: "宿主没有回实时状态，显示的是记录回放",
+      version: "v{version}",
+      updateAvailable: "可更新 {latest}",
+      updateApplied: "已装 {version}，重启生效",
+      updateFailed: "更新检查失败",
       badgeLive: "实时",
       badgeReplay: "记录",
       steps: "执行步骤",
@@ -124,6 +128,10 @@
       note_tailOnly: "{sessions} oversized transcript(s): only the last {mb}MB read",
       note_stillReading: "Still reading {sessions} more transcript(s)",
       note_noLiveRuntime: "No live runtime state; showing transcript replay",
+      version: "v{version}",
+      updateAvailable: "update {latest} available",
+      updateApplied: "{version} installed, restart to apply",
+      updateFailed: "update check failed",
       badgeLive: "live",
       badgeReplay: "replay",
       steps: "Steps",
@@ -740,7 +748,13 @@
       el.footUpdated.textContent = "";
       return;
     }
-    var parts = [fmtClock(snapshot.generatedAt)];
+    var parts = [];
+    if (snapshot.pluginVersion) parts.push(t("version", { version: snapshot.pluginVersion }));
+    var update = snapshot.update || null;
+    if (update && update.appliedTo) parts.push(t("updateApplied", { version: update.appliedTo }));
+    else if (update && update.available && update.latest) parts.push(t("updateAvailable", { latest: update.latest }));
+    else if (update && update.error) parts.push(t("updateFailed"));
+    parts.push(fmtClock(snapshot.generatedAt));
     var notes = snapshot.notes || [];
     for (var i = 0; i < notes.length; i += 1) {
       var note = notes[i];
