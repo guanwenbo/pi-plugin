@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T03:30:36.150Z",
+  "generatedAt": "2026-12-03T06:56:40.637Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.3",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.3.piplug",
-      "sha256": "dbe55480b0a75376a50989ccbb3562c4187bc41857922ca0b4ba4daa1608397b",
-      "size": 105701,
-      "notes": "0.1.3 内置自更新：启动静默查更新、可用命令面板「检查更新 / 更新插件」，从仓库 latest.json 下载 .piplug 并校验 size+sha256 后覆盖自身，旧文件备份可回滚（替换后需重启生效）"
+      "version": "0.1.4",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.4.piplug",
+      "sha256": "590ccbed1747e6a8169cc60d1bfa8c6c84a45e597af679eab5bd829c595a5a72",
+      "size": 109568,
+      "notes": "0.1.4 长会话分页：全部/失败每页 10 张卡，分页栏显示 第n/m页·共N，上/下页按需禁用；换会话或筛选自动回第 1 页，翻页保留展开状态与简报阅读位置"
     }
   }
 }
