@@ -26,23 +26,43 @@ const DEFAULT_MANIFEST_URL =
 /** 只允许这些顶层条目被替换/删除（防止误删用户自己放进插件目录的东西）。 */
 const NEVER_TOUCH = new Set(["node_modules", ".git"]);
 
-async function fetchBytes(url, { timeoutMs = 20000 } = {}) {
-  const init = { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" };
+/**
+ * 取文本（latest.json），优先走宿主的 net.fetch 网关。
+ *
+ * 宿主签名是 pi.net.fetch({ url, method?, headers?, body?, redirect?, timeoutMs? }) → 返回
+ * { url, result: { status, headers, bodyText } }。**不是**标准的 (url, init) —— 按后者调用会被
+ * 判成 "only http(s) URLs allowed"，这正是 0.1.6～0.1.9 自动更新一直失败的原因（日志里
+ * update.failed 就那一句）。
+ */
+async function fetchText(url, { timeoutMs = 20000 } = {}) {
   if (typeof pi !== "undefined" && pi.net && typeof pi.net.fetch === "function") {
-    const response = await pi.net.fetch(url, init);
-    if (!response.ok) throw new Error(`下载失败：HTTP ${response.status} ${url}`);
-    return Buffer.from(await response.arrayBuffer());
+    const response = await pi.net.fetch({ url, redirect: "follow", timeoutMs });
+    const payload = response && response.result ? response.result : response;
+    const status = Number(payload && payload.status);
+    if (!(status >= 200 && status < 300)) throw new Error(`下载失败：HTTP ${status || "?"} ${url}`);
+    return String(payload.bodyText ?? "");
   }
-  // 兜底：宿主没提供 pi.net.fetch 时用 Node 自带 fetch（同样受网络环境影响）。
-  const response = await fetch(url, init);
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
+  if (!response.ok) throw new Error(`下载失败：HTTP ${response.status} ${url}`);
+  return await response.text();
+}
+
+/**
+ * 取字节（.piplug）。**故意不走宿主 net.fetch**：它只回 bodyText（UTF-8 文本），压缩包的
+ * 二进制会被解码弄坏，装上去就是坏插件。字节流用 Node 原生 fetch，下载后仍照旧校验
+ * size + sha256，坏包进不来。
+ */
+async function fetchBytes(url, { timeoutMs = 60000 } = {}) {
+  if (typeof fetch !== "function") throw new Error("这个环境没有可用的二进制下载能力");
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
   if (!response.ok) throw new Error(`下载失败：HTTP ${response.status} ${url}`);
   return Buffer.from(await response.arrayBuffer());
 }
 
 async function fetchJson(url) {
-  const raw = await fetchBytes(url);
+  const raw = await fetchText(url);
   try {
-    return JSON.parse(raw.toString("utf8"));
+    return JSON.parse(raw);
   } catch {
     throw new Error(`更新清单不是合法 JSON：${url}`);
   }
@@ -272,5 +292,6 @@ module.exports = {
   listFiles,
   extractPiplug,
   compareSemver,
+  fetchText,
   fetchBytes,
 };

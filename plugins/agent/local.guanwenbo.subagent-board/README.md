@@ -77,7 +77,10 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
 所以这里内置了 `updater.js`（与 archify / excalidraw-studio 同一份实现，字节完全一致）：
 
 - 更新源：仓库根 `latest.json` → `releases/local.guanwenbo.subagent-board-<版本>.piplug`
-- `net.fetch` 只访问 `raw.githubusercontent.com`；下载后校验 `size` 与 `sha256`，不符直接拒绝
+- 宿主 `pi.net.fetch` 的签名是 `({ url, redirect?, timeoutMs? }) → { result: { status, bodyText } }`，
+  **不是标准的 `(url, init)`**；按后者调会被判 `only http(s) URLs allowed`（0.1.6–0.1.9 自动更新
+  一直失败就是这个）。清单走宿主网关（文本），`.piplug` 用 Node 原生 fetch 取字节（宿主只回
+  `bodyText`，二进制会被 UTF-8 解码弄坏），下载后校验 `size` + `sha256`，不符直接拒绝
 - 解包只接受 store-only 条目，拒绝绝对路径与 `..` 逃逸；替换前把旧文件备份到系统临时目录
   `pi-subagent-board-update`，失败可 `rollback`
 - **加载后 20 秒查一次，之后每 `updateCheckHours`（默认 6）小时复查**：app 一开几天也能发现新版
@@ -165,6 +168,10 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
 - 版面实测（0.1.9，390×766 的窄面板）：简报 96px（内部 scrollHeight 1016 自己滚）、
   步骤窗口 460px（40 行、scrollHeight 815，可滚且 scrollTop 可控）、滚轮作用在步骤上时页面
   list 的 scrollTop 不变。
+
+- 自更新签名修复（0.1.10）：装机的 0.1.9 日志里每条都是 `update.failed {"error":"only http(s) URLs allowed"}`。
+  改成宿主签名后，用「宿主形状」的 `pi.net.fetch` 桩复测：1 次宿主调用拿到 latest.json（bodyText），
+  二进制走原生 fetch，sha256/size 校验通过 → 解包 9 个文件 → 覆盖 target（manifest 0.1.9，含 lib/steps.js）。
 
 ## 宿主校验结果（`PluginCheck`）
 
