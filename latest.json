@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T09:26:30.776Z",
+  "generatedAt": "2026-12-03T11:55:04.067Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.5",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.5.piplug",
-      "sha256": "7fed9ff84f8f30403d76b85f0e83eda6c953f8d19ada1faaa65d30c4d04e730c",
-      "size": 123506,
-      "notes": "0.1.5 接宿主新通道：会话详情用 delegations.list 实时状态（真实轮次/工具数/最近工具），展开卡片用 delegations.get 显示最近 20 步工具调用（开始/耗时，运行中 2 秒节流刷新，不动简报滚动位）；历史会话仍走记录回放，卡片有 实时/记录 徽标"
+      "version": "0.1.6",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.6.piplug",
+      "sha256": "1fdafb20bc1b37a688deb2285238d4b0d43aabb369f9b4d7f90ab6bf2685eb95",
+      "size": 129266,
+      "notes": "0.1.6 真正的自动更新：加载后 20 秒首查、之后每 6 小时复查（可设），查到新版默认自动下载安装并弹通知说明重启生效；新增 notify 权限与日志，命令注册失败不再连带跳过更新检查；页脚显示版本/可更新/待重启"
     }
   }
 }
