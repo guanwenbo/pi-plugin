@@ -114,6 +114,26 @@
       }
       .chip b { font-weight: 600; }
 
+      .pager {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .pager[hidden] { display: none; }
+      .pager button {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        padding: 2px 8px;
+        cursor: pointer;
+      }
+      .pager button:disabled { opacity: 0.4; cursor: default; }
+      .pager #page-label { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
+
       /* ---------------------------------------------------------------- picker */
       .picker {
         position: absolute;
@@ -375,6 +395,11 @@
           <button type="button" class="chip" data-filter="failed" aria-pressed="false">
             <span data-i18n="filterFailed">失败</span> <b id="count-failed">0</b>
           </button>
+        </div>
+        <div class="pager" id="pager" hidden>
+          <button type="button" id="page-prev" data-i18n="pagerPrev">上一页</button>
+          <span id="page-label">—</span>
+          <button type="button" id="page-next" data-i18n="pagerNext">下一页</button>
         </div>
       </header>
 

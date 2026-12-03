@@ -62,6 +62,9 @@
       diag_title: "看板出错了",
       diag_bridge: "pluginBridge 不可用：请在 PI-Desktop 里打开这个视图",
       second: "秒",
+      pagerLabel: "第 {page}/{pages} 页 · 共 {total}",
+      pagerPrev: "上一页",
+      pagerNext: "下一页",
       minute: "分",
       hour: "小时",
       day: "天",
@@ -118,6 +121,9 @@
       diag_title: "The board failed",
       diag_bridge: "pluginBridge is unavailable — open this view inside PI-Desktop",
       second: "s",
+      pagerLabel: "{page}/{pages} · {total} total",
+      pagerPrev: "Prev",
+      pagerNext: "Next",
       minute: "m",
       hour: "h",
       day: "d",
@@ -126,6 +132,8 @@
 
   var LOCALE = /^zh/i.test(String(navigator.language || "")) ? "zh-CN" : "en";
   document.documentElement.lang = LOCALE;
+  /** 每页多少张卡：长会话的「全部 / 失败」动辄几十条，一页 10 张足够扫。 */
+  var PAGE_SIZE = 10;
 
   function t(key, vars) {
     var table = MESSAGES[LOCALE] || MESSAGES["zh-CN"];
@@ -161,6 +169,10 @@
     footSource: document.getElementById("foot-source"),
     footUpdated: document.getElementById("foot-updated"),
     footRefresh: document.getElementById("foot-refresh"),
+    pager: document.getElementById("pager"),
+    pageLabel: document.getElementById("page-label"),
+    pagePrev: document.getElementById("page-prev"),
+    pageNext: document.getElementById("page-next"),
   };
 
   var state = {
@@ -169,12 +181,14 @@
     activeSessionId: null,
     pinnedSessionId: null,
     filter: "all",
+    page: 0,
     snapshot: null,
     /** `${sessionId}|${key}` -> {brief, report, error} | "loading" */
     details: new Map(),
     expanded: new Set(),
     search: "",
     poll: null,
+    pageKey: "",
     preScroll: new Map(),
     error: null,
   };
@@ -465,34 +479,53 @@
   }
 
   /** 当前应该显示的行序列：会话标题行 / 卡片 / 空态。 */
+  /** 过滤后的卡片序列（按会话顺序展开），分页就在它上面切。 */
+  function visibleCards() {
+    var groups = visibleGroups();
+    var cards = [];
+    for (var i = 0; i < groups.length; i += 1) {
+      var visible = groups[i].delegations.filter(matchesFilter);
+      for (var j = 0; j < visible.length; j += 1) cards.push({ group: groups[i], delegation: visible[j] });
+    }
+    return cards;
+  }
+
+  /**
+   * 当前应该显示的行序列：会话标题行 / 卡片 / 空态。
+   * 每页 PAGE_SIZE 张卡；为了不让长会话一次铺几百张卡（也为了刷新别拖慢）。
+   */
   function desiredRows() {
     var groups = visibleGroups();
     if (groups.length === 0) {
       return [{ kind: "empty", group: null, title: t("noSession"), sub: t("noSessionSub") }];
     }
-    var rows = [];
-    var cardCount = 0;
-    for (var i = 0; i < groups.length; i += 1) {
-      var group = groups[i];
-      var visible = group.delegations.filter(matchesFilter);
-      if (visible.length === 0 && state.filter !== "all") continue;
-      if (effectiveMode() === "all") rows.push({ kind: "head", group: group });
-      if (visible.length === 0) {
-        rows.push({ kind: "empty", group: group, title: t("noDelegations"), sub: t("noDelegationsSub") });
-        continue;
-      }
-      for (var j = 0; j < visible.length; j += 1) {
-        rows.push({ kind: "card", group: group, delegation: visible[j] });
-        cardCount += 1;
-      }
+    var cards = visibleCards();
+    if (cards.length === 0) {
+      return [
+        {
+          kind: "empty",
+          group: null,
+          title: state.filter === "all" ? t("noDelegations") : t("noMatch"),
+          sub: state.filter === "all" ? t("noDelegationsSub") : "",
+        },
+      ];
     }
-    if (cardCount === 0) {
-      rows.push({
-        kind: "empty",
-        group: null,
-        title: state.filter === "all" ? t("noDelegations") : t("noMatch"),
-        sub: state.filter === "all" ? t("noDelegationsSub") : "",
-      });
+    var pageCount = Math.max(1, Math.ceil(cards.length / PAGE_SIZE));
+    if (state.page > pageCount - 1) state.page = pageCount - 1;
+    if (state.page < 0) state.page = 0;
+    var start = state.page * PAGE_SIZE;
+    var slice = cards.slice(start, start + PAGE_SIZE);
+
+    var rows = [];
+    var allMode = effectiveMode() === "all";
+    var lastGroupId = null;
+    for (var k = 0; k < slice.length; k += 1) {
+      var item = slice[k];
+      if (allMode && item.group.sessionId !== lastGroupId) {
+        rows.push({ kind: "head", group: item.group });
+        lastGroupId = item.group.sessionId;
+      }
+      rows.push({ kind: "card", group: item.group, delegation: item.delegation });
     }
     return rows;
   }
@@ -503,6 +536,20 @@
     return "e:" + (row.group ? row.group.sessionId : "page") + "|" + row.title;
   }
 
+  /** 分页条：只有超过一页才显示。 */
+  function paintPager() {
+    var cards = visibleCards();
+    var pageCount = Math.max(1, Math.ceil(cards.length / PAGE_SIZE));
+    if (cards.length <= PAGE_SIZE) {
+      el.pager.hidden = true;
+      return;
+    }
+    el.pager.hidden = false;
+    var page = Math.min(state.page, pageCount - 1);
+    el.pageLabel.textContent = t("pagerLabel", { page: page + 1, pages: pageCount, total: cards.length });
+    el.pagePrev.disabled = page <= 0;
+    el.pageNext.disabled = page >= pageCount - 1;
+  }
   function buildRow(row) {
     if (row.kind === "card") return cardFor(row.group, row.delegation);
     if (row.kind === "empty") return emptyState(row.title, row.sub);
@@ -535,6 +582,11 @@
       return;
     }
 
+    var pageKey = effectiveMode() + "|" + String(subjectSessionId()) + "|" + state.filter;
+    if (pageKey !== state.pageKey) {
+      state.pageKey = pageKey;
+      state.page = 0;
+    }
     var rows = desiredRows();
     var signature = rows.map(rowKey).join("\n");
 
@@ -679,6 +731,7 @@
   function repaint() {
     renderHeader();
     paintList();
+    paintPager();
     paintFooter();
     if (!el.picker.hidden) paintPicker();
   }
@@ -759,6 +812,17 @@
     var id = card.dataset.id;
     if (state.expanded.has(id)) state.expanded.delete(id);
     else state.expanded.add(id);
+    repaint();
+  });
+  el.pagePrev.addEventListener("click", function () {
+    if (state.page <= 0) return;
+    state.page -= 1;
+    el.list.scrollTop = 0;
+    repaint();
+  });
+  el.pageNext.addEventListener("click", function () {
+    state.page += 1;
+    el.list.scrollTop = 0;
     repaint();
   });
   el.footRefresh.addEventListener("click", function () {
