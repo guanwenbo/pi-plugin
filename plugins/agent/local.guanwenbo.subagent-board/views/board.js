@@ -175,7 +175,7 @@
     expanded: new Set(),
     search: "",
     poll: null,
-    lastPaintKey: "",
+    preScroll: new Map(),
     error: null,
   };
 
@@ -309,7 +309,6 @@
   function cardFor(group, delegation) {
     var id = group.sessionId + "|" + delegation.key;
     var card = node("section", "card");
-    card.dataset.status = delegation.status;
     card.dataset.id = id;
 
     var head = node("button", "card-head");
@@ -321,23 +320,44 @@
     var nameRow = node("div", "name");
     nameRow.appendChild(node("span", "agent", delegation.agent));
     nameRow.appendChild(node("span", "state", statusLabel(delegation.status)));
-    var elapsed = node("span", "elapsed");
-    elapsed.dataset.started = delegation.startedAt === null ? "" : String(delegation.startedAt);
-    elapsed.dataset.finished = delegation.finished ? "1" : "0";
-    elapsed.dataset.elapsed = delegation.elapsedMs === null ? "" : String(delegation.elapsedMs);
-    // 运行中就用「现在 - 开始时间」自己算，别用快照里那个会过期的 elapsedMs，
-    // 否则每次刷新都会看到计时器往回跳一下。
-    var liveMs =
-      delegation.finished || delegation.startedAt === null
-        ? delegation.elapsedMs
-        : Date.now() - delegation.startedAt;
-    elapsed.textContent = fmtDuration(liveMs);
-    nameRow.appendChild(elapsed);
+    nameRow.appendChild(node("span", "elapsed"));
     title.appendChild(nameRow);
     if (delegation.label) title.appendChild(node("div", "desc", delegation.label));
     head.appendChild(title);
     card.appendChild(head);
 
+    var progress = progressFor(delegation);
+    if (progress.childNodes.length > 0) card.appendChild(progress);
+
+    var body = node("div", "card-body");
+    body.hidden = !state.expanded.has(id);
+    if (state.expanded.has(id)) paintBody(body, group.sessionId, delegation, id);
+    card.appendChild(body);
+
+    applyLiveFields(card, delegation);
+    return card;
+  }
+
+  /** 状态点 / 状态文字 / 用时：这三样每次轮询都可能变，原地改。 */
+  function applyLiveFields(card, delegation) {
+    card.dataset.status = delegation.status;
+    var stateEl = card.querySelector(".state");
+    if (stateEl !== null) stateEl.textContent = statusLabel(delegation.status);
+    var elapsedEl = card.querySelector(".elapsed");
+    if (elapsedEl !== null) {
+      elapsedEl.dataset.started = delegation.startedAt === null ? "" : String(delegation.startedAt);
+      elapsedEl.dataset.finished = delegation.finished ? "1" : "0";
+      elapsedEl.dataset.elapsed = delegation.elapsedMs === null ? "" : String(delegation.elapsedMs);
+      // 运行中用「现在 - 开始时间」现算，别用快照里会过期的 elapsedMs，否则看着像往回跳。
+      var liveMs =
+        delegation.finished || delegation.startedAt === null
+          ? delegation.elapsedMs
+          : Date.now() - delegation.startedAt;
+      elapsedEl.textContent = fmtDuration(liveMs);
+    }
+  }
+
+  function progressFor(delegation) {
     var progress = node("div", "card-progress");
     if (delegation.turns !== null) progress.appendChild(node("span", "", t("kTurns", { n: delegation.turns })));
     if (delegation.toolCalls !== null) progress.appendChild(node("span", "", t("kTools", { n: delegation.toolCalls })));
@@ -347,16 +367,38 @@
       if (age === null) progress.appendChild(node("span", "warn", t("checkpointNever")));
       else progress.appendChild(node("span", "", t("checkpointAge", { ago: fmtDuration(age) })));
     }
-    if (progress.childNodes.length > 0) card.appendChild(progress);
-
-    var body = node("div", "card-body");
-    body.hidden = !state.expanded.has(id);
-    if (state.expanded.has(id)) paintBody(body, group, delegation, id);
-    card.appendChild(body);
-    return card;
+    return progress;
   }
 
-  function paintBody(body, group, delegation, id) {
+  /**
+   * 原地同步一张已有的卡：状态、用时、进度行、展开/收起。
+   * 已经展开且详情没变化的卡**不重绘 body** —— 那样才不会把用户正在读的简报滚回顶部。
+   */
+  function syncCard(card, group, delegation) {
+    applyLiveFields(card, delegation);
+
+    var nextProgress = progressFor(delegation);
+    var currentProgress = card.querySelector(".card-progress");
+    if (currentProgress !== null) {
+      if (nextProgress.childNodes.length > 0) card.replaceChild(nextProgress, currentProgress);
+      else card.removeChild(currentProgress);
+    } else if (nextProgress.childNodes.length > 0) {
+      var bodyEl = card.querySelector(".card-body");
+      if (bodyEl !== null) card.insertBefore(nextProgress, bodyEl);
+    }
+
+    var id = card.dataset.id;
+    var body = card.querySelector(".card-body");
+    if (body === null) return;
+    var expanded = state.expanded.has(id);
+    body.hidden = !expanded;
+    if (!expanded) return;
+    var cached = state.details.get(id);
+    var loaded = cached !== undefined && cached !== "loading";
+    if (body.dataset.loaded !== (loaded ? "1" : "0")) paintBody(body, group.sessionId, delegation, id);
+  }
+
+  function paintBody(body, sessionId, delegation, id) {
     body.textContent = "";
     if (delegation.error) {
       body.appendChild(node("h4", "", t("error")));
@@ -365,9 +407,10 @@
     }
 
     var cached = state.details.get(id);
-    if (cached === undefined || cached === "loading") {
-      body.appendChild(node("div", "empty", cached === "loading" ? t("loading") : t("loading")));
-      if (cached === undefined) loadDetail(group.sessionId, delegation.key, id);
+    var loaded = cached !== undefined && cached !== "loading";
+    if (!loaded) {
+      body.appendChild(node("div", "empty", t("loading")));
+      if (cached === undefined) loadDetail(sessionId, delegation.key, id);
     } else {
       if (cached.brief) {
         body.appendChild(node("h4", "", t("brief")));
@@ -381,6 +424,7 @@
         body.appendChild(node("div", "empty", t("dEmpty")));
       }
     }
+    body.dataset.loaded = loaded ? "1" : "0";
 
     var kv = node("dl", "kv");
     function row(label, value) {
@@ -420,53 +464,115 @@
     return wrap;
   }
 
-  function paintList() {
-    var scrollTop = el.list.scrollTop;
-    el.list.textContent = "";
-
-    if (state.error) {
-      el.list.appendChild(emptyState(t("diag_title"), state.error));
-      return;
-    }
-    if (!state.snapshot) {
-      el.list.appendChild(emptyState(t("loading")));
-      return;
-    }
-
+  /** 当前应该显示的行序列：会话标题行 / 卡片 / 空态。 */
+  function desiredRows() {
     var groups = visibleGroups();
     if (groups.length === 0) {
-      el.list.appendChild(emptyState(t("noSession"), t("noSessionSub")));
-      return;
+      return [{ kind: "empty", group: null, title: t("noSession"), sub: t("noSessionSub") }];
     }
-
-    var painted = 0;
+    var rows = [];
+    var cardCount = 0;
     for (var i = 0; i < groups.length; i += 1) {
       var group = groups[i];
       var visible = group.delegations.filter(matchesFilter);
       if (visible.length === 0 && state.filter !== "all") continue;
-
-      if (effectiveMode() === "all") {
-        var hd = node("div", "group-head");
-        hd.appendChild(node("span", "title", titleOf(group.sessionId)));
-        var running = group.delegations.filter(function (d) { return d.status === "running"; }).length;
-        hd.appendChild(node("span", "", String(running) + "/" + String(group.delegations.length)));
-        el.list.appendChild(hd);
-      }
-
+      if (effectiveMode() === "all") rows.push({ kind: "head", group: group });
       if (visible.length === 0) {
-        el.list.appendChild(emptyState(t("noDelegations"), t("noDelegationsSub")));
+        rows.push({ kind: "empty", group: group, title: t("noDelegations"), sub: t("noDelegationsSub") });
         continue;
       }
       for (var j = 0; j < visible.length; j += 1) {
-        el.list.appendChild(cardFor(group, visible[j]));
-        painted += 1;
+        rows.push({ kind: "card", group: group, delegation: visible[j] });
+        cardCount += 1;
       }
     }
-
-    if (painted === 0) {
-      el.list.appendChild(emptyState(state.filter === "all" ? t("noDelegations") : t("noMatch"), state.filter === "all" ? t("noDelegationsSub") : ""));
+    if (cardCount === 0) {
+      rows.push({
+        kind: "empty",
+        group: null,
+        title: state.filter === "all" ? t("noDelegations") : t("noMatch"),
+        sub: state.filter === "all" ? t("noDelegationsSub") : "",
+      });
     }
-    el.list.scrollTop = scrollTop;
+    return rows;
+  }
+
+  function rowKey(row) {
+    if (row.kind === "card") return "c:" + row.group.sessionId + "|" + row.delegation.key;
+    if (row.kind === "head") return "h:" + row.group.sessionId;
+    return "e:" + (row.group ? row.group.sessionId : "page") + "|" + row.title;
+  }
+
+  function buildRow(row) {
+    if (row.kind === "card") return cardFor(row.group, row.delegation);
+    if (row.kind === "empty") return emptyState(row.title, row.sub);
+    var head = node("div", "group-head");
+    head.appendChild(node("span", "title", titleOf(row.group.sessionId)));
+    var running = row.group.delegations.filter(function (item) {
+      return item.status === "running";
+    }).length;
+    head.appendChild(node("span", "", String(running) + "/" + String(row.group.delegations.length)));
+    return head;
+  }
+
+  /**
+   * 刷新列表。
+   *
+   * 结构没变（还是那几张卡、顺序一样）时**绝不重建 DOM**：只原地改状态、用时、进度行。
+   * 整块重建会连带清空 `pre` 的 scrollTop —— 那就是「看简报时被刷新回顶部」的原因。
+   */
+  function paintList() {
+    if (state.error) {
+      el.list.textContent = "";
+      el.list.appendChild(emptyState(t("diag_title"), state.error));
+      state.listSignature = "error";
+      return;
+    }
+    if (!state.snapshot) {
+      el.list.textContent = "";
+      el.list.appendChild(emptyState(t("loading")));
+      state.listSignature = "loading";
+      return;
+    }
+
+    var rows = desiredRows();
+    var signature = rows.map(rowKey).join("\n");
+
+    if (signature === state.listSignature) {
+      var byId = new Map();
+      for (var n = 0; n < el.list.children.length; n += 1) {
+        var child = el.list.children[n];
+        if (child.classList && child.classList.contains("card")) byId.set(child.dataset.id, child);
+      }
+      for (var r0 = 0; r0 < rows.length; r0 += 1) {
+        if (rows[r0].kind !== "card") continue;
+        var card = byId.get(rows[r0].group.sessionId + "|" + rows[r0].delegation.key);
+        if (card !== undefined) syncCard(card, rows[r0].group, rows[r0].delegation);
+      }
+      return;
+    }
+
+    // 结构变了才重建：简报/报告的滚动位置记在 state.preScroll 里，重建后还原。
+    // 这个表跨重建保留，所以「切筛选再切回来」也能回到原来的阅读位置。
+    var oldCards = el.list.querySelectorAll(".card");
+    for (var o = 0; o < oldCards.length; o += 1) {
+      var oldPre = oldCards[o].querySelector(".card-body pre");
+      if (oldPre !== null) state.preScroll.set(oldCards[o].dataset.id, oldPre.scrollTop);
+    }
+    var listScroll = el.list.scrollTop;
+
+    el.list.textContent = "";
+    for (var r = 0; r < rows.length; r += 1) el.list.appendChild(buildRow(rows[r]));
+
+    for (var k = 0; k < el.list.children.length; k += 1) {
+      var fresh = el.list.children[k];
+      if (!fresh.classList || !fresh.classList.contains("card")) continue;
+      var saved = state.preScroll.get(fresh.dataset.id);
+      var freshPre = fresh.querySelector(".card-body pre");
+      if (saved !== undefined && freshPre !== null) freshPre.scrollTop = saved;
+    }
+    state.listSignature = signature;
+    el.list.scrollTop = listScroll;
   }
 
   function paintFooter() {
