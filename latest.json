@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T06:56:40.637Z",
+  "generatedAt": "2026-12-03T09:26:30.776Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.4",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.4.piplug",
-      "sha256": "590ccbed1747e6a8169cc60d1bfa8c6c84a45e597af679eab5bd829c595a5a72",
-      "size": 109568,
-      "notes": "0.1.4 长会话分页：全部/失败每页 10 张卡，分页栏显示 第n/m页·共N，上/下页按需禁用；换会话或筛选自动回第 1 页，翻页保留展开状态与简报阅读位置"
+      "version": "0.1.5",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.5.piplug",
+      "sha256": "7fed9ff84f8f30403d76b85f0e83eda6c953f8d19ada1faaa65d30c4d04e730c",
+      "size": 123506,
+      "notes": "0.1.5 接宿主新通道：会话详情用 delegations.list 实时状态（真实轮次/工具数/最近工具），展开卡片用 delegations.get 显示最近 20 步工具调用（开始/耗时，运行中 2 秒节流刷新，不动简报滚动位）；历史会话仍走记录回放，卡片有 实时/记录 徽标"
     }
   }
 }
