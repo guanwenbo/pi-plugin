@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T12:37:31.269Z",
+  "generatedAt": "2026-12-03T14:24:28.183Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.9",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.9.piplug",
-      "sha256": "b334e3568429969987d8a404b146c3dfa2ba8a617fd00757f9fdfe1eccd5a96d",
-      "size": 145770,
-      "notes": "0.1.9 版面调整：简报压到 96px（自己滚），执行步骤放大到 min(60vh,460px) 并独立滚动；滚轮只滚步骤不带动整页"
+      "version": "0.1.10",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.10.piplug",
+      "sha256": "334423a953501a9852e5da2a61ecf097ba2a51b408be4f205838cbbc3a9cce63",
+      "size": 147671,
+      "notes": "0.1.10 修复自动更新从没成功过：宿主 pi.net.fetch 的签名是 ({url,...})→{result:{status,bodyText}}，按 (url,init) 调会被判 only http(s) URLs allowed；清单改走宿主网关，.piplug 二进制走 Node fetch（宿主只回文本会弄坏包），仍校验 size+sha256"
     }
   }
 }
