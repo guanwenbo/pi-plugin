@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T14:24:28.183Z",
+  "generatedAt": "2026-12-03T14:35:12.443Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.10",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.10.piplug",
-      "sha256": "334423a953501a9852e5da2a61ecf097ba2a51b408be4f205838cbbc3a9cce63",
-      "size": 147671,
-      "notes": "0.1.10 修复自动更新从没成功过：宿主 pi.net.fetch 的签名是 ({url,...})→{result:{status,bodyText}}，按 (url,init) 调会被判 only http(s) URLs allowed；清单改走宿主网关，.piplug 二进制走 Node fetch（宿主只回文本会弄坏包），仍校验 size+sha256"
+      "version": "0.1.11",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.11.piplug",
+      "sha256": "c73f705180173c5ca42b099b122018a5a7582ccb4b272148f55ad8c8603d8c28",
+      "size": 149355,
+      "notes": "0.1.11 修复实时委派看不到简报/步骤：实时条目与落盘账本用了两套 key（live:/d:），board.detail 永远查不到；现在合并时沿用账本 key，查不到再按 delegationId 兜底。真会话验证：170 步 + 简报 4002 字符都能出来"
     }
   }
 }
