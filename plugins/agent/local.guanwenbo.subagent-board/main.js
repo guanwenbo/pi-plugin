@@ -430,12 +430,16 @@ function buildDetail(payload) {
   if (sessionId === "" || key === "") throw new Error("board.detail requires sessionId and key");
   const detail = store.detail(sessionId, key);
   // report 可能很长，视图只渲染窗口内的一段，这里先截断，避免把 MB 级文本推过桥。
+  const rows = Array.isArray(detail?.rows) ? detail.rows : [];
   return {
     sessionId,
     key,
     brief: truncate(detail?.brief ?? "", 4000),
     report: truncate(detail?.report ?? "", 12000),
     error: detail?.error ?? null,
+    // 子 agent 自己的每一步（读取/搜索/修改/思考…），已压成一行摘要
+    rows: rows.length > 400 ? rows.slice(-400) : rows,
+    stepsTotal: Number.isFinite(detail?.stepsTotal) ? detail.stepsTotal : rows.length,
   };
 }
 

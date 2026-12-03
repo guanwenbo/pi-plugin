@@ -24,6 +24,10 @@
 
 /** 一个会话最多保留多少条 delegation（按开始时间倒序截断）。 */
 const MAX_DELEGATIONS = 200;
+/** 单个委派最多留多少步摘要（够翻很久了，避免几百 MB 会话把内存吃掉）。 */
+const MAX_STEPS_PER_DELEGATION = 400;
+
+const { describeRow } = require("./steps");
 
 const TASK_TOOLS = new Set(["Task", "TaskWait", "TaskList", "TaskStop"]);
 const SETTLED = new Set(["completed", "failed", "stopped", "aborted"]);
@@ -69,6 +73,31 @@ function observedAt(block, entry) {
   const created = Date.parse(str(entry.createdAt));
   if (Number.isFinite(created)) return created;
   return null;
+}
+
+/**
+ * 子 agent 的每一步都被宿主写进父会话记录，靠 meta.parentToolCallId 指回那次 Task 调用。
+ * 这里按 parentToolCallId 归集，压缩成 {verb,label,meta,at,toolName,status,durationMs} 一行。
+ */
+function ingestDelegateRow(ledger, entry) {
+  const meta = isObject(entry.meta) ? entry.meta : null;
+  if (meta === null) return;
+  const parent = typeof meta.parentToolCallId === "string" && meta.parentToolCallId !== ""
+    ? meta.parentToolCallId
+    : typeof meta.nestedParentToolCallId === "string" ? meta.nestedParentToolCallId : "";
+  if (parent === "") return;
+  const id = typeof entry.id === "string" ? entry.id : "";
+  if (id !== "") {
+    if (ledger.seenRows.has(id)) return;
+    ledger.seenRows.add(id);
+  }
+  const row = describeRow(entry);
+  if (row === null) return;
+  row.agent = typeof meta.agentName === "string" ? meta.agentName : "";
+  const list = ledger.rowsByParent.get(parent) ?? [];
+  list.push(row);
+  if (list.length > MAX_STEPS_PER_DELEGATION) list.splice(0, list.length - MAX_STEPS_PER_DELEGATION);
+  ledger.rowsByParent.set(parent, list);
 }
 
 function errorOf(value) {
@@ -203,12 +232,13 @@ function mergeSnapshot(ledger, snapshot, meta) {
  * @returns {{ingest: (entries: object[]) => void, snapshot: () => {delegations: object[], stats: object}, detail: (key: string) => object|null}}
  */
 function createLedger() {
-  const ledger = { records: new Map(), byDelegation: new Map() };
+  const ledger = { records: new Map(), byDelegation: new Map(), rowsByParent: new Map(), seenRows: new Set() };
 
   function ingest(entries) {
     if (!Array.isArray(entries)) return;
     for (const entry of entries) {
       if (!isObject(entry) || entry.type !== "message") continue;
+      ingestDelegateRow(ledger, entry);
       const blocks = Array.isArray(entry.blocks) ? entry.blocks : [];
       for (const block of blocks) {
         if (!isObject(block) || block.type !== "tool_call") continue;
@@ -268,6 +298,7 @@ function createLedger() {
         error: record.error,
         resumedFrom: record.resumedFrom,
         contextCompactions: record.contextCompactions,
+        steps: record.callId === "" ? 0 : (ledger.rowsByParent.get(record.callId) ?? []).length,
       });
     }
 
@@ -296,12 +327,15 @@ function createLedger() {
   function detail(key) {
     const record = typeof key === "string" ? ledger.records.get(key) : undefined;
     if (record === undefined) return null;
+    const rows = record.callId === "" ? [] : ledger.rowsByParent.get(record.callId) ?? [];
     return {
       key: record.key,
       delegationId: record.delegationId,
       brief: record.brief,
       report: record.report,
       error: record.error,
+      rows: rows.slice(-MAX_STEPS_PER_DELEGATION),
+      stepsTotal: rows.length,
     };
   }
 

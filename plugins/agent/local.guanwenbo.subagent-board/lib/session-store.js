@@ -121,7 +121,9 @@ function parseLines(text) {
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
     if (trimmed === "") continue;
-    if (!trimmed.includes('"Task')) continue; // 只关心 Task 家族的工具调用行
+    // 只解析两类行：Task 家族的工具调用（委派本身），以及子 agent 自己的行
+    // （带 meta.parentToolCallId，是执行步骤的唯一落盘来源）。
+    if (!trimmed.includes('"Task') && !trimmed.includes("parentToolCallId")) continue;
     try {
       entries.push(JSON.parse(trimmed));
     } catch {

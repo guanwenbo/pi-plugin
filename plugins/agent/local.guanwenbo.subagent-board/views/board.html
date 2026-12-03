@@ -322,6 +322,16 @@
       .card-steps li[data-status="failed"] .step-tool { color: var(--fail); }
       .card-steps .step-time { color: var(--faint); }
       .card-steps .step-meta { color: var(--muted); white-space: nowrap; }
+      .card-steps .step-main { min-width: 0; display: flex; gap: 6px; overflow: hidden; }
+      .card-steps .step-verb { flex: none; color: var(--accent); }
+      .card-steps .step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card-steps li[data-kind="thinking"],
+      .card-steps li[data-kind="text"] { background: transparent; }
+      .card-steps li[data-kind="thinking"] .step-verb,
+      .card-steps li[data-kind="text"] .step-verb { color: var(--faint); }
+      .card-steps li[data-kind="thinking"] .step-label,
+      .card-steps li[data-kind="text"] .step-label { color: var(--muted); font-style: italic; }
+      .card-steps li[data-status="error"] .step-label { color: var(--fail); }
 
       .card-progress {
         display: flex;

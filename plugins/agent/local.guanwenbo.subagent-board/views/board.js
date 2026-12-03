@@ -216,6 +216,8 @@
     preScroll: new Map(),
     /** 展开卡片拿到的最近 N 步：key -> {steps, at, available} | "loading" */
     steps: new Map(),
+    /** 详情（含子 agent 步骤行）上次取到的时间，运行中按 2 秒节流重取 */
+    detailAt: new Map(),
     error: null,
   };
 
@@ -446,6 +448,10 @@
     }
     var cached = state.details.get(id);
     var loaded = cached !== undefined && cached !== "loading";
+    if (delegation.live && delegation.status === "running") {
+      var lastAt = state.detailAt.get(id) || 0;
+      if (Date.now() - lastAt > 2000) loadDetail(group.sessionId, delegation.key, id);
+    }
     if (body.dataset.loaded !== (loaded ? "1" : "0")) paintBody(body, group.sessionId, delegation, id);
     syncSteps(card, group.sessionId, delegation, id);
   }
@@ -482,6 +488,15 @@
     var previousTop = previousList === null ? 0 : previousList.scrollTop;
     block.textContent = "";
     block.dataset.rev = String(entry.at);
+
+    // 有子 agent 自己的步骤行就渲染它（能看读取了什么、搜了什么、改了哪个文件），
+    // 只有实时通道的「工具名」时才退回那个简版列表。
+    var detailCache = state.details.get(id);
+    var rows = detailCache !== undefined && detailCache !== "loading" && Array.isArray(detailCache.rows) ? detailCache.rows : [];
+    if (rows.length > 0) {
+      renderStepRows(block, rows, previousTop);
+      return;
+    }
     if (!entry.available) {
       block.appendChild(node("div", "steps-hint", t("note_noLiveRuntime")));
       block.dataset.hasList = "0";
@@ -511,6 +526,29 @@
     }
     block.appendChild(list);
     block.appendChild(node("div", "steps-hint", t("stepsHint", { n: entry.steps.length })));
+    block.dataset.hasList = "1";
+    if (previousTop > 0) list.scrollTop = previousTop;
+  }
+
+  /** 真正的步骤行：时间 · 动词 · 内容 · 右侧小标签。 */
+  function renderStepRows(block, rows, previousTop) {
+    var list = node("ol", "");
+    for (var i = rows.length - 1; i >= 0; i -= 1) {
+      var row = rows[i];
+      var li = node("li", "");
+      li.dataset.kind = row.kind || "tool";
+      if (row.status && row.status !== "success" && row.status !== "completed") li.dataset.status = row.status;
+      li.appendChild(node("span", "step-time", fmtClock(row.at)));
+      var main = node("span", "step-main");
+      if (row.verb) main.appendChild(node("span", "step-verb", row.verb));
+      main.appendChild(node("span", "step-label", row.label || ""));
+      li.appendChild(main);
+      var metaText = row.meta || (row.durationMs !== null && row.durationMs !== undefined ? fmtDuration(row.durationMs) : "");
+      li.appendChild(node("span", "step-meta", metaText));
+      list.appendChild(li);
+    }
+    block.appendChild(list);
+    block.appendChild(node("div", "steps-hint", t("stepsHint", { n: rows.length })));
     block.dataset.hasList = "1";
     if (previousTop > 0) list.scrollTop = previousTop;
   }
@@ -583,14 +621,28 @@
   }
 
   function loadDetail(sessionId, key, id) {
-    state.details.set(id, "loading");
+    if (state.details.get(id) === undefined) state.details.set(id, "loading");
     invoke("board.detail", { sessionId: sessionId, key: key })
       .then(function (detail) {
-        state.details.set(id, { brief: detail && detail.brief ? detail.brief : "", report: detail && detail.report ? detail.report : "" });
+        state.details.set(id, {
+          brief: detail && detail.brief ? detail.brief : "",
+          report: detail && detail.report ? detail.report : "",
+          rows: detail && Array.isArray(detail.rows) ? detail.rows : [],
+          stepsTotal: detail && typeof detail.stepsTotal === "number" ? detail.stepsTotal : 0,
+        });
+        state.detailAt.set(id, Date.now());
         repaint();
       })
       .catch(function (error) {
-        state.details.set(id, { brief: "", report: "", error: String(error && error.message ? error.message : error) });
+        if (state.details.get(id) !== "loading") return;
+        state.details.set(id, {
+          brief: "",
+          report: "",
+          rows: [],
+          stepsTotal: 0,
+          error: String(error && error.message ? error.message : error),
+        });
+        state.detailAt.set(id, Date.now());
         repaint();
       });
   }
