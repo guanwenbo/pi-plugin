@@ -467,6 +467,8 @@
       entry = state.steps.get(id);
     }
     if (entry === "loading" || entry === undefined) {
+      // 已经有列表就别拆掉换「读取中」：那样会顺带丢掉滚动位置，看着像被刷新回顶部。
+      if (block.dataset.hasList === "1") return;
       if (block.dataset.rev !== "loading") {
         block.textContent = "";
         block.appendChild(node("div", "steps-hint", t("loading")));
@@ -475,14 +477,19 @@
       return;
     }
     if (block.dataset.rev === String(entry.at)) return;
+    // 正在读旧步骤时别把它拽回顶部：记住滚动位置，重绘后还原（贴顶就继续贴顶，跟最新）
+    var previousList = block.querySelector("ol");
+    var previousTop = previousList === null ? 0 : previousList.scrollTop;
     block.textContent = "";
     block.dataset.rev = String(entry.at);
     if (!entry.available) {
       block.appendChild(node("div", "steps-hint", t("note_noLiveRuntime")));
+      block.dataset.hasList = "0";
       return;
     }
     if (entry.steps.length === 0) {
       block.appendChild(node("div", "steps-hint", t("stepsEmpty")));
+      block.dataset.hasList = "0";
       return;
     }
     var list = node("ol", "");
@@ -504,6 +511,8 @@
     }
     block.appendChild(list);
     block.appendChild(node("div", "steps-hint", t("stepsHint", { n: entry.steps.length })));
+    block.dataset.hasList = "1";
+    if (previousTop > 0) list.scrollTop = previousTop;
   }
 
   function loadSteps(sessionId, delegationId, id) {
@@ -511,7 +520,7 @@
     var current = state.steps.get(id);
     if (current === "loading") return;
     state.steps.set(id, "loading");
-    invoke("board.steps", { sessionId: sessionId, delegationId: delegationId, stepLimit: 20 })
+    invoke("board.steps", { sessionId: sessionId, delegationId: delegationId, stepLimit: 50 })
       .then(function (result) {
         state.steps.set(id, { steps: (result && result.steps) || [], available: !!(result && result.available), at: Date.now() });
         repaint();

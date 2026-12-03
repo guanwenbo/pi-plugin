@@ -295,7 +295,20 @@
 
       .card-steps { display: grid; gap: 2px; }
       .card-steps .steps-hint { color: var(--faint); font-size: 10.5px; }
-      .card-steps ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; }
+      .card-steps ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 1px;
+        /* 步骤会攒到几十上百条：给个固定窗口自己滚，别把卡片撑长 */
+        max-height: 220px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        /* 关掉滚动锚定：否则重绘时浏览器自己挪 scrollTop，看着像被拽走 */
+        overflow-anchor: none;
+        scrollbar-width: thin;
+      }
       .card-steps li {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr) auto;
