@@ -61,6 +61,7 @@ export const PERMISSION_RISK = {
   "mcp.server.local": "high",
   "mcp.server.remote": "high",
   "session.read.all": "high",
+  "session.read.delegations": "high",
   "session.update.all": "high",
   "session.delete.all": "high",
   "agent.extension": "high",

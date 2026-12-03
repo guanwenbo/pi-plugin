@@ -283,6 +283,32 @@
         white-space: nowrap;
       }
       .card-title .elapsed { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 11px; }
+      .badge {
+        padding: 0 5px;
+        border-radius: 999px;
+        font-size: 10px;
+        line-height: 15px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .badge[data-live="yes"] { border-color: color-mix(in oklab, var(--run) 50%, var(--border)); color: var(--run); }
+
+      .card-steps { display: grid; gap: 2px; }
+      .card-steps .steps-hint { color: var(--faint); font-size: 10.5px; }
+      .card-steps ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; }
+      .card-steps li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: color-mix(in oklab, var(--fg) 4%, transparent);
+        font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .card-steps li[data-phase="start"] .step-tool { color: var(--run); }
+      .card-steps li[data-status="failed"] .step-tool { color: var(--fail); }
+      .card-steps .step-time { color: var(--faint); }
+      .card-steps .step-meta { color: var(--muted); white-space: nowrap; }
 
       .card-progress {
         display: flex;

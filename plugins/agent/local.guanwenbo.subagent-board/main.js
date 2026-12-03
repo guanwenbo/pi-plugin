@@ -207,7 +207,132 @@ function clampInt(value, min, max, fallback) {
 async function onPanelInvoke(channel, payload) {
   if (channel === "board.snapshot") return buildSnapshot(payload);
   if (channel === "board.detail") return buildDetail(payload);
+  if (channel === "board.steps") return buildSteps(payload);
   throw new Error(`unknown channel: ${String(channel)}`);
+}
+
+/* ---------------------------------------------------------------- 实时委派
+ * 宿主 0.27.9 起对插件开放了两个通道（权限 session.read.delegations）：
+ *   pi.delegations.list({ sessionId })                     → { delegations: [...] }
+ *   pi.delegations.get({ sessionId, delegationId, stepLimit }) → { delegationId, ..., steps: [...] }
+ * 前者是 agent 运行时里还活着的委派（只覆盖本次运行内有 runtime 的会话），
+ * 后者带最近 N 步工具调用。落盘记录（store）仍是历史会话的唯一来源，两个合起来用：
+ * 活着的会话以实时数据为准，历史会话走记录回放。
+ */
+
+/** 运行时返回的委派投影 → 看板卡片形状。字段名两边不一样（modelId/lastToolName）。 */
+function normalizeLiveDelegation(entry) {
+  const status = String(entry?.status ?? "unknown").trim().toLowerCase();
+  const finished = status === "completed" || status === "failed" || status === "stopped" || status === "aborted";
+  return {
+    key: entry?.delegationId ? `live:${entry.delegationId}` : `live:${Math.random().toString(36).slice(2)}`,
+    delegationId: typeof entry?.delegationId === "string" ? entry.delegationId : "",
+    callId: "",
+    agent: typeof entry?.agent === "string" && entry.agent !== "" ? entry.agent : "subagent",
+    label: "",
+    briefPreview: "",
+    model: typeof entry?.modelId === "string" ? entry.modelId : "",
+    thinking: typeof entry?.thinkingLevel === "string" ? entry.thinkingLevel : "",
+    status: status === "" ? "unknown" : status,
+    finished,
+    live: true,
+    startedAt: Number.isFinite(entry?.startedAt) ? entry.startedAt : null,
+    completedAt: Number.isFinite(entry?.completedAt) ? entry.completedAt : null,
+    elapsedMs: Number.isFinite(entry?.startedAt) ? Math.max(0, (entry.completedAt ?? Date.now()) - entry.startedAt) : null,
+    turns: Number.isFinite(entry?.turns) ? entry.turns : null,
+    toolCalls: Number.isFinite(entry?.toolCalls) ? entry.toolCalls : null,
+    lastTool: typeof entry?.lastToolName === "string" ? entry.lastToolName : "",
+    checkpointAt: Date.now(),
+    progressSource: "live",
+    hasReport: false,
+    error: entry?.error ?? null,
+    resumedFrom: typeof entry?.resumedFrom === "string" ? entry.resumedFrom : "",
+    contextCompactions: Number.isFinite(entry?.contextCompactions) ? entry.contextCompactions : null,
+  };
+}
+
+/** 读运行时里活着的委派；宿主不支持/会话没有 runtime 时返回 null（不是错误）。 */
+async function readLiveDelegations(sessionId) {
+  if (typeof pi?.delegations?.list !== "function") return null;
+  try {
+    const result = await pi.delegations.list({ sessionId });
+    const rows = Array.isArray(result?.delegations) ? result.delegations : Array.isArray(result) ? result : null;
+    if (rows === null) return null;
+    return rows.map(normalizeLiveDelegation);
+  } catch {
+    return null;
+  }
+}
+
+/** 实时委派覆盖在记录回放之上：同 delegationId 以实时为准，历史条目保留。 */
+function mergeLiveDelegations(recorded, live) {
+  const byId = new Map();
+  for (const item of recorded) {
+    if (typeof item.delegationId === "string" && item.delegationId !== "") byId.set(item.delegationId, item);
+  }
+  const merged = [];
+  const seen = new Set();
+  for (const item of live) {
+    const base = item.delegationId === "" ? undefined : byId.get(item.delegationId);
+    if (item.delegationId !== "") seen.add(item.delegationId);
+    merged.push(
+      base === undefined
+        ? item
+        : {
+            ...base,
+            ...item,
+            briefPreview: base.briefPreview ?? "",
+            hasReport: base.hasReport === true,
+            label: base.label ?? "",
+          },
+    );
+  }
+  for (const item of recorded) {
+    if (item.delegationId !== "" && seen.has(item.delegationId)) continue;
+    merged.push({ ...item, live: false });
+  }
+  merged.sort((left, right) => (right.startedAt ?? right.checkpointAt ?? 0) - (left.startedAt ?? left.checkpointAt ?? 0));
+  return merged.slice(0, 200);
+}
+
+function summarize(delegations) {
+  const count = (status) => delegations.filter((item) => item.status === status).length;
+  return {
+    total: delegations.length,
+    running: count("running"),
+    completed: count("completed"),
+    failed: count("failed"),
+    stopped: count("stopped") + count("aborted"),
+    truncated: false,
+    lastStartedAt: delegations.reduce((acc, item) => Math.max(acc, item.startedAt ?? 0), 0) || null,
+    lastCheckpointAt: delegations.reduce((acc, item) => Math.max(acc, item.checkpointAt ?? 0), 0) || null,
+  };
+}
+
+/** 单个委派的最近 N 步（工具开始/结束）。 */
+async function buildSteps(payload) {
+  const sessionId = typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
+  const delegationId = typeof payload?.delegationId === "string" ? payload.delegationId.trim() : "";
+  if (sessionId === "" || delegationId === "") throw new Error("board.steps requires sessionId and delegationId");
+  const stepLimit = clampInt(payload?.stepLimit, 1, 50, 20);
+  if (typeof pi?.delegations?.get !== "function") return { available: false, steps: [] };
+  let detail;
+  try {
+    detail = await pi.delegations.get({ sessionId, delegationId, stepLimit });
+  } catch {
+    return { available: false, steps: [] };
+  }
+  const record = detail?.delegation ?? detail;
+  const raw = Array.isArray(record?.steps) ? record.steps : [];
+  const steps = raw.map((step) => ({
+    toolCallId: typeof step?.toolCallId === "string" ? step.toolCallId : "",
+    toolName: typeof step?.toolName === "string" ? step.toolName : "",
+    phase: step?.phase === "start" ? "start" : "end",
+    at: Number.isFinite(step?.at) ? step.at : null,
+    durationMs: Number.isFinite(step?.durationMs) ? step.durationMs : null,
+    status: typeof step?.status === "string" ? step.status : "",
+  }));
+  return { available: true, stepLimit, steps };
 }
 
 function buildDetail(payload) {
@@ -321,6 +446,7 @@ async function buildSnapshot(payload) {
   let pending = 0;
   let tailOnly = 0;
   let stillReading = 0;
+  let liveSessions = 0;
   let budget = CHANGED_BUDGET;
   for (const sessionId of queue.slice(0, settings.maxSessions + 1)) {
     let changed;
@@ -355,8 +481,19 @@ async function buildSnapshot(payload) {
 
   for (const [sessionId, result] of refreshed) {
     const meta = index.get(sessionId) ?? { sessionId, title: "", projectPath: null, updatedAt: null };
-    const delegations = result.delegations ?? [];
-    const stats = result.stats ?? { running: 0, total: 0, failed: 0, truncated: false, lastStartedAt: null, lastCheckpointAt: null };
+    let delegations = result.delegations ?? [];
+    let stats = result.stats ?? { running: 0, total: 0, failed: 0, truncated: false, lastStartedAt: null, lastCheckpointAt: null };
+    // 选中的会话优先用运行时实时状态：它才知道「第几步 / 上一次用了什么工具」。
+    let live = false;
+    if (sessionId === selectedId) {
+      const liveRows = await readLiveDelegations(sessionId);
+      if (liveRows !== null) {
+        delegations = mergeLiveDelegations(delegations, liveRows);
+        stats = summarize(delegations);
+        live = true;
+        liveSessions += 1;
+      }
+    }
     totals.scanned += 1;
     totals.running += stats.running;
     totals.failed += stats.failed;
@@ -377,6 +514,7 @@ async function buildSnapshot(payload) {
       title: meta.title ?? "",
       projectPath: meta.projectPath ?? null,
       updatedAt: meta.updatedAt ?? null,
+      live,
       stats,
       delegations,
     });
@@ -412,6 +550,7 @@ async function buildSnapshot(payload) {
   if (!listing.transcriptsAvailable) notes.push({ code: "transcriptsUnavailable" });
   if (listing.source === "files") notes.push({ code: "sessionListFromFiles" });
   if (pending > 0) notes.push({ code: "warmingUp", params: { pending } });
+  if (liveSessions === 0) notes.push({ code: "noLiveRuntime" });
   if (tailOnly > 0) notes.push({ code: "tailOnly", params: { sessions: tailOnly, mb: 48 } });
   if (stillReading > 0) notes.push({ code: "stillReading", params: { sessions: stillReading } });
   if (candidates.length >= settings.maxSessions) notes.push({ code: "scanTruncated", params: { max: settings.maxSessions } });

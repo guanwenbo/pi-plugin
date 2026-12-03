@@ -2,18 +2,18 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.subagent-board",
   "name": "Subagent 看板",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "以会话为单位看 subagent：哪个会话在跑、跑的是哪些 subagent、到哪一步了。只读，不控制任何 agent。",
   "i18n": {
     "en": {
       "name": "Subagent Board",
       "description": "Session-by-session view of subagents: which conversations are delegating, which subagents are running, and how far each one got. Read-only; it never controls an agent.",
-      "safetyNotes": "The board itself is read-only. session.read.all lists sessions (title, project, timestamps) so delegations can be grouped by conversation; fs.read reads this app's own transcripts under ~/.pi-desktop/sessions/<id>.jsonl, where each delegation's agent, brief, model, status, turns and tool counts live (the host exposes no subagent runtime API to plugins). It never writes a session and never starts, stops or steers an agent. The self-updater (updater.js) uses net.fetch against raw.githubusercontent.com to read latest.json and download the .piplug package, verifies size and sha256, then replaces this plugin's own directory after backing the old files up to the system temp dir pi-subagent-board-update (rollback possible). Progress for a running subagent is the last checkpoint that reached the transcript, not a live token stream."
+      "safetyNotes": "The board itself is read-only. session.read.all lists sessions (title, project, timestamps) so delegations can be grouped by conversation; fs.read reads this app's own transcripts under ~/.pi-desktop/sessions/<id>.jsonl, where each delegation's agent, brief, model, status, turns and tool counts live (the host exposes no subagent runtime API to plugins). session.read.delegations reads the agent runtime's live subagent state and its last N tool steps (delegations.list / delegations.get) to render execution steps. It never writes a session and never starts, stops or steers an agent. The self-updater (updater.js) uses net.fetch against raw.githubusercontent.com to read latest.json and download the .piplug package, verifies size and sha256, then replaces this plugin's own directory after backing the old files up to the system temp dir pi-subagent-board-update (rollback possible). Progress for a running subagent is the last checkpoint that reached the transcript, not a live token stream."
     },
     "zh-CN": {
       "name": "Subagent 看板",
       "description": "以会话为单位看 subagent：哪个会话在跑、跑的是哪些 subagent、到哪一步了。只读，不控制任何 agent。",
-      "safetyNotes": "看板本身只读：session.read.all 读取会话清单（标题、项目、时间），用于按会话归组；fs.read 读取本应用自己的会话记录 ~/.pi-desktop/sessions/<id>.jsonl，delegation 的 agent、任务简报、模型、状态、轮次与工具调用数只记录在那里，宿主没有给插件开放 subagent 运行时 API。不写会话、不启动/停止/干预任何 agent。自更新（updater.js）会用 net.fetch 访问 raw.githubusercontent.com 取 latest.json 与 .piplug 包，校验 size 与 sha256 后覆盖本插件目录；替换前的旧文件备份到系统临时目录 pi-subagent-board-update，失败可回滚。运行中显示的进度是「最后一次落盘上报」，不是逐 token 实时流。"
+      "safetyNotes": "看板本身只读：session.read.all 读取会话清单（标题、项目、时间），用于按会话归组；fs.read 读取本应用自己的会话记录 ~/.pi-desktop/sessions/<id>.jsonl，delegation 的 agent、任务简报、模型、状态、轮次与工具调用数只记录在那里，宿主没有给插件开放 subagent 运行时 API。session.read.delegations 读取 agent 运行时里的 subagent 实时状态与最近 N 步工具调用（delegations.list / delegations.get），用于显示执行步骤。不写会话、不启动/停止/干预任何 agent。自更新（updater.js）会用 net.fetch 访问 raw.githubusercontent.com 取 latest.json 与 .piplug 包，校验 size 与 sha256 后覆盖本插件目录；替换前的旧文件备份到系统临时目录 pi-subagent-board-update，失败可回滚。运行中显示的进度是「最后一次落盘上报」，不是逐 token 实时流。"
     }
   },
   "author": "guanwenbo",
@@ -95,6 +95,7 @@
   "permissions": [
     "ui.view",
     "session.read.all",
+    "session.read.delegations",
     "fs.read",
     "net.fetch"
   ],

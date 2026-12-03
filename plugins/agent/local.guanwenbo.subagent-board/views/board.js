@@ -57,6 +57,14 @@
       note_scanTruncated: "只扫描最近 {max} 个会话",
       note_tailOnly: "{sessions} 个会话记录过大，只读了最近 {mb}MB",
       note_stillReading: "还有 {sessions} 个会话在继续读记录",
+      note_noLiveRuntime: "宿主没有回实时状态，显示的是记录回放",
+      badgeLive: "实时",
+      badgeReplay: "记录",
+      steps: "执行步骤",
+      stepsEmpty: "还没有步骤上报",
+      stepsHint: "最近 {n} 步",
+      stepStart: "开始",
+      stepEnd: "结束",
       note_sessionListFromFiles: "宿主会话列表不可用，按记录文件兜底",
       note_transcriptsUnavailable: "读不到会话记录目录",
       diag_title: "看板出错了",
@@ -115,6 +123,14 @@
       note_warmingUp: "Scanning {pending} more sessions",
       note_tailOnly: "{sessions} oversized transcript(s): only the last {mb}MB read",
       note_stillReading: "Still reading {sessions} more transcript(s)",
+      note_noLiveRuntime: "No live runtime state; showing transcript replay",
+      badgeLive: "live",
+      badgeReplay: "replay",
+      steps: "Steps",
+      stepsEmpty: "No steps reported yet",
+      stepsHint: "last {n} steps",
+      stepStart: "start",
+      stepEnd: "end",
       note_scanTruncated: "Only the newest {max} sessions are scanned",
       note_sessionListFromFiles: "Host session list unavailable; falling back to transcript files",
       note_transcriptsUnavailable: "Cannot read the session transcript directory",
@@ -190,6 +206,8 @@
     poll: null,
     pageKey: "",
     preScroll: new Map(),
+    /** 展开卡片拿到的最近 N 步：key -> {steps, at, available} | "loading" */
+    steps: new Map(),
     error: null,
   };
 
@@ -334,6 +352,7 @@
     var nameRow = node("div", "name");
     nameRow.appendChild(node("span", "agent", delegation.agent));
     nameRow.appendChild(node("span", "state", statusLabel(delegation.status)));
+    nameRow.appendChild(node("span", "badge"));
     nameRow.appendChild(node("span", "elapsed"));
     title.appendChild(nameRow);
     if (delegation.label) title.appendChild(node("div", "desc", delegation.label));
@@ -357,6 +376,12 @@
     card.dataset.status = delegation.status;
     var stateEl = card.querySelector(".state");
     if (stateEl !== null) stateEl.textContent = statusLabel(delegation.status);
+    var badge = card.querySelector(".badge");
+    if (badge !== null) {
+      badge.textContent = delegation.live ? t("badgeLive") : t("badgeReplay");
+      badge.dataset.live = delegation.live ? "yes" : "no";
+      badge.title = delegation.live ? "agent 运行时实时状态" : "来自会话记录，非实时";
+    }
     var elapsedEl = card.querySelector(".elapsed");
     if (elapsedEl !== null) {
       elapsedEl.dataset.started = delegation.startedAt === null ? "" : String(delegation.startedAt);
@@ -376,7 +401,8 @@
     if (delegation.turns !== null) progress.appendChild(node("span", "", t("kTurns", { n: delegation.turns })));
     if (delegation.toolCalls !== null) progress.appendChild(node("span", "", t("kTools", { n: delegation.toolCalls })));
     if (delegation.lastTool) progress.appendChild(node("span", "", t("kLastTool", { tool: delegation.lastTool })));
-    if (delegation.status === "running") {
+    // 实时委派的进度不是「上报」，别给它加检查点年龄；只有记录回放才需要。
+    if (delegation.status === "running" && !delegation.live) {
       var age = delegation.checkpointAt === null ? null : Date.now() - delegation.checkpointAt;
       if (age === null) progress.appendChild(node("span", "warn", t("checkpointNever")));
       else progress.appendChild(node("span", "", t("checkpointAge", { ago: fmtDuration(age) })));
@@ -406,10 +432,86 @@
     if (body === null) return;
     var expanded = state.expanded.has(id);
     body.hidden = !expanded;
-    if (!expanded) return;
+    if (!expanded) {
+      if (state.steps.get(id) === "loading") state.steps.delete(id);
+      return;
+    }
     var cached = state.details.get(id);
     var loaded = cached !== undefined && cached !== "loading";
     if (body.dataset.loaded !== (loaded ? "1" : "0")) paintBody(body, group.sessionId, delegation, id);
+    syncSteps(card, group.sessionId, delegation, id);
+  }
+
+  /**
+   * 只更新 steps 那一块，不碰简报的 <pre> —— 否则读简报时又被刷回顶部。
+   */
+  function syncSteps(card, sessionId, delegation, id) {
+    var block = card.querySelector(".card-steps");
+    if (block === null) return;
+    if (!delegation.live) {
+      block.textContent = "";
+      return;
+    }
+    var entry = state.steps.get(id);
+    var stale = entry !== undefined && entry !== "loading" && delegation.status === "running" && Date.now() - entry.at > 2000;
+    if (entry === undefined || stale) {
+      loadSteps(sessionId, delegation.delegationId, id);
+      entry = state.steps.get(id);
+    }
+    if (entry === "loading" || entry === undefined) {
+      if (block.dataset.rev !== "loading") {
+        block.textContent = "";
+        block.appendChild(node("div", "steps-hint", t("loading")));
+        block.dataset.rev = "loading";
+      }
+      return;
+    }
+    if (block.dataset.rev === String(entry.at)) return;
+    block.textContent = "";
+    block.dataset.rev = String(entry.at);
+    if (!entry.available) {
+      block.appendChild(node("div", "steps-hint", t("note_noLiveRuntime")));
+      return;
+    }
+    if (entry.steps.length === 0) {
+      block.appendChild(node("div", "steps-hint", t("stepsEmpty")));
+      return;
+    }
+    var list = node("ol", "");
+    for (var i = entry.steps.length - 1; i >= 0; i -= 1) {
+      var step = entry.steps[i];
+      var li = node("li", "");
+      li.dataset.phase = step.phase;
+      if (step.status && step.status !== "completed") li.dataset.status = step.status;
+      li.appendChild(node("span", "step-time", fmtClock(step.at)));
+      li.appendChild(node("span", "step-tool", step.toolName));
+      li.appendChild(
+        node(
+          "span",
+          "step-meta",
+          step.phase === "start" ? t("stepStart") : step.durationMs !== null ? fmtDuration(step.durationMs) : t("stepEnd"),
+        ),
+      );
+      list.appendChild(li);
+    }
+    block.appendChild(list);
+    block.appendChild(node("div", "steps-hint", t("stepsHint", { n: entry.steps.length })));
+  }
+
+  function loadSteps(sessionId, delegationId, id) {
+    if (delegationId === "") return;
+    var current = state.steps.get(id);
+    if (current === "loading") return;
+    state.steps.set(id, "loading");
+    invoke("board.steps", { sessionId: sessionId, delegationId: delegationId, stepLimit: 20 })
+      .then(function (result) {
+        state.steps.set(id, { steps: (result && result.steps) || [], available: !!(result && result.available), at: Date.now() });
+        repaint();
+      })
+      .catch(function () {
+        state.steps.set(id, { steps: [], available: false, at: Date.now() });
+        repaint();
+      });
   }
 
   function paintBody(body, sessionId, delegation, id) {
@@ -429,6 +531,10 @@
       if (cached.brief) {
         body.appendChild(node("h4", "", t("brief")));
         body.appendChild(node("pre", "", cached.brief));
+      }
+      if (delegation.live) {
+        body.appendChild(node("h4", "", t("steps")));
+        body.appendChild(node("div", "card-steps"));
       }
       if (cached.report) {
         body.appendChild(node("h4", "", t("report")));

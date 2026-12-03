@@ -26,9 +26,28 @@ subagent、跑在哪一步。
 
 长会话里「全部 / 失败」会攒到几十条，所以列表**每页 10 张卡**：筛选条下面那条分页栏（`第 n/m 页 · 共 N` + 上一页/下一页）只在超过一页时出现；换会话、换筛选会自动回到第 1 页，翻页也保留展开状态和简报的阅读位置。
 
+## 实时状态与执行步骤（0.1.5 起）
+
+宿主 0.27.9 对插件开放了两个通道（权限 `session.read.delegations`）：
+
+- `pi.delegations.list({ sessionId })` → 运行时里还活着的委派：`delegationId / agent / modelId /
+  thinkingLevel / status / startedAt / completedAt / turns / toolCalls / lastToolName / error`
+- `pi.delegations.get({ sessionId, delegationId, stepLimit })` → 同上，外加最近 N 步：
+  `{ toolCallId, toolName, phase: "start"|"end", at, durationMs?, status? }`
+
+看板的用法：
+
+- **选中的会话**先问运行时；拿到就把实时状态叠加在记录回放之上（同 `delegationId` 以实时为准，
+  历史条目保留）。卡片上 `实时` / `记录` 徽标区分两者。
+- 运行中的卡片显示的是真实的轮次 / 工具调用数 / 最近工具，不再等父会话下一次 `TaskWait`。
+- 展开卡片会拉最近 20 步，倒序列出「时间 · 工具 · 开始/耗时」；运行中时按 2 秒节流自动刷新，
+  而且只更新步骤那一块，**不动简报的 `<pre>`**。
+- 宿主没回实时数据（旧版本 / 会话已不在运行时）时，退回记录回放并在页脚写明。
+
 ## 数据从哪来（以及为什么只有这些）
 
 1. **会话清单**：`pi.session.list`（`session.read.all`）拿标题、项目、最后活动时间。
+0. **选中会话的实时委派**：`pi.delegations.list` / `pi.delegations.get`（`session.read.delegations`）。
 2. **delegation 明细**：读本应用自己的 `~/.pi-desktop/sessions/<id>.jsonl`（只读）。
    delegation 的 agent、状态、轮次、工具数、报告只记录在那里。宿主对插件开放的
    `session.listMessages` 投影只有消息级字段，`agent.getStatus` 一类的 subagent 运行时
@@ -105,6 +124,10 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
 - 视图在浏览器里用桩 `window.pluginBridge` 实跑过：卡片状态色、进度行、实时计时、展开取详情、
   运行中/失败筛选、会话选择器的「在跑几个」（未扫到的显示 `…`）、全部会话分组都正常；
   360 / 420 / 520 / 900 px 四个宽度下没有横向溢出。
+- 实时通道实测（0.1.5，桩 `pi.delegations` + 真会话记录）：35 条记录 + 1 条实时委派合并后
+  `running=1`，实时卡片拿到 turns 12 / tools 41 / last Edit，34 条历史保留为「记录」；
+  `board.steps` 正确映射 start/end + durationMs；浏览器里步骤块倒序渲染、「最近 5 步」提示、
+  运行中 2 秒节流重取（调用数 1→2），且简报 `pre` 仍是同一节点、scrollTop 30 不变。
 - 未验证：在 PI-Desktop 插件页加载这个目录后的真实渲染（需要人工点一次「Load development plugin」），
   以及宿主 `session.list` 返回字段与本机数据结构完全一致（不同版本可能字段名不同）。
 
