@@ -27,6 +27,7 @@ const RAW_BASE = "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main";
 const UPDATER_COPIES = [
   "plugins/diagram/local.guanwenbo.archify/updater.js",
   "plugins/diagram/local.guanwenbo.excalidraw-studio/updater.js",
+  "plugins/agent/local.guanwenbo.subagent-board/updater.js",
 ];
 
 function sha256(buffer) {

@@ -13,12 +13,26 @@
  * 只能取最后一次落盘的上报：Task 启动时的快照、父会话每次 TaskWait/TaskList
  * 查询带回来的检查点、以及结束时的结算。视图必须如实标注这一点。
  *
- * 只读：不写文件、不启动/停止/干预任何 agent、不出网。
+ * 看板本身只读：不写会话、不启动/停止/干预任何 agent。
+ * 唯一的写和外网都在自更新里（updater.js）：从仓库 latest.json 查版本、按 manifest 的
+ * url 下载 .piplug（sha256 + size 校验）后覆盖自己这个插件目录，旧文件先备份到临时目录。
  */
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const store = require("./lib/session-store");
+const updater = require("./updater.js");
+
+/** 自己的目录与清单：自更新要读当前版本、并写回自己的安装目录。 */
+const PLUGIN_DIR = __dirname;
+const OWN_MANIFEST = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "manifest.json"), "utf8"));
+/** 更新前的备份目录：applyStaged 失败可以直接 rollback 回滚。 */
+const BACKUP_DIR = path.join(os.tmpdir(), "pi-subagent-board-update");
 
 const VIEW_ID = "subagent-board";
 const OPEN_COMMAND = "subagent-board.open";
+const CHECK_COMMAND = "subagent-board.checkUpdate";
+const APPLY_COMMAND = "subagent-board.applyUpdate";
 
 const DEFAULT_REFRESH_MS = 1500;
 const DEFAULT_SCAN_HOURS = 72;
@@ -33,7 +47,9 @@ const state = {
   sessionListAt: 0,
 };
 
-let openCommandRegistered = false;
+let commandsRegistered = false;
+/** 一次进程只自动提示一次更新，避免每次热重载都弹。 */
+let updateNoticeShown = false;
 
 async function pluginLocale() {
   for (const read of [
@@ -56,10 +72,11 @@ function isZh(locale) {
 
 async function onLoad() {
   const locale = await pluginLocale();
-  const title = isZh(locale) ? "Subagent 看板: 在右侧打开" : "Subagent Board: Open in the work panel";
+  const zh = isZh(locale);
+
   await pi.commands.register({
     id: OPEN_COMMAND,
-    title,
+    title: zh ? "Subagent 看板: 在右侧打开" : "Subagent Board: Open in the work panel",
     keywords: ["subagent", "delegation", "task", "看板", "子代理"],
     run: async () => {
       const active = await safeActiveSession();
@@ -69,14 +86,92 @@ async function onLoad() {
       });
     },
   });
-  openCommandRegistered = true;
+  await pi.commands.register({
+    id: CHECK_COMMAND,
+    title: zh ? "Subagent 看板: 检查更新" : "Subagent Board: Check for updates",
+    keywords: ["subagent", "update", "更新", "升级"],
+    run: () => commandCheckUpdate(),
+  });
+  await pi.commands.register({
+    id: APPLY_COMMAND,
+    title: zh ? "Subagent 看板: 更新插件" : "Subagent Board: Update plugin",
+    keywords: ["subagent", "update", "更新", "升级"],
+    run: () => commandApplyUpdate(),
+  });
+  commandsRegistered = true;
+
+  // 后台静默查一次：只提示，不自动替换文件 —— 替换后必须重启 PI-Desktop 才生效，
+  // 在用户不知情的时候换掉插件文件，比「提示一句」更差。
+  void safeBackgroundCheck();
 }
 
 async function onUnload() {
-  if (!openCommandRegistered) return;
-  openCommandRegistered = false;
-  await pi.commands.unregister(OPEN_COMMAND);
+  if (!commandsRegistered) return;
+  commandsRegistered = false;
+  for (const id of [OPEN_COMMAND, CHECK_COMMAND, APPLY_COMMAND]) {
+    try {
+      await pi.commands.unregister(id);
+    } catch {
+      // 已经没了就算了
+    }
+  }
   state.sessionList = null;
+}
+
+// ---------------------------------------------------------------- 自更新
+// 宿主 market.applyUpdates 只覆盖 source=marketplace 的插件，本地安装的拿不到宿主更新
+// 通道，所以这里自己查仓库根 latest.json（updater.js 与 archify / excalidraw 同一份实现）。
+
+async function commandCheckUpdate() {
+  const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
+  const message =
+    info.latest === null
+      ? "更新清单里没有这个插件"
+      : info.available
+        ? `${OWN_MANIFEST.name} ${info.latest} 可用（当前 ${info.current}），运行命令「更新插件」安装`
+        : `${OWN_MANIFEST.name} 已是最新（${info.current}）`;
+  await toast(message);
+  return info;
+}
+
+async function commandApplyUpdate() {
+  const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
+  if (!info.available || info.entry === null || typeof info.entry !== "object") {
+    await toast(`${OWN_MANIFEST.name} 已是最新（${info.current}）`);
+    return { updated: false, version: info.current };
+  }
+  const stagingDir = path.join(BACKUP_DIR, "staging");
+  const staged = await updater.downloadAndStage(info.entry, stagingDir);
+  updater.applyStaged(staged.stagingDir, PLUGIN_DIR, path.join(BACKUP_DIR, `previous-${info.current}`));
+  updateNoticeShown = true;
+  await toast(`已更新到 ${staged.version}，重启 PI-Desktop 生效`);
+  return { updated: true, from: info.current, to: staged.version };
+}
+
+async function safeBackgroundCheck() {
+  try {
+    const info = await updater.checkForUpdate(OWN_MANIFEST.id, OWN_MANIFEST.version);
+    if (!info.available || updateNoticeShown) return;
+    updateNoticeShown = true;
+    try {
+      await pi.ui.notify({
+        title: `${OWN_MANIFEST.name} 有新版 ${info.latest}`,
+        body: "命令面板执行「Subagent 看板: 更新插件」",
+      });
+    } catch {
+      // notify 不可用（没授 notify 权限 / 宿主版本不同）：静默，命令里仍能查
+    }
+  } catch {
+    // 没网或清单不可达：静默
+  }
+}
+
+async function toast(message) {
+  try {
+    await pi.ui.showToast(message);
+  } catch {
+    // toast 不可用就算了，返回值里也有结果
+  }
 }
 
 async function safeActiveSession() {

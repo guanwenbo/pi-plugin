@@ -77,7 +77,7 @@ git push origin archify-v1.0.0
 
 ## 自动更新与发布
 
-本地安装的插件拿不到宿主的 marketplace 更新通道（`market.applyUpdates` 只覆盖 `source=marketplace`），所以两个插件各自内置了一个 updater（`updater.js`，两份副本内容必须一致，`release.mjs` 会校验）。
+本地安装的插件拿不到宿主的 marketplace 更新通道（`market.applyUpdates` 只覆盖 `source=marketplace`），所以 archify / excalidraw-studio / subagent-board 各自内置了一个 updater（`updater.js`，三份副本内容必须完全一致，`release.mjs` 会校验）。
 
 **更新通道 = 仓库根 `latest.json` + `releases/*.piplug`**：
 
@@ -166,7 +166,7 @@ installer 会直接拒的：
 | `diagram/` | [Archify 校验式图表](./plugins/diagram/local.guanwenbo.archify) | `local.guanwenbo.archify` | 1.0.0 |
 | `agent/` | [Ponytail 懒人资深工程师](./plugins/agent/local.guanwenbo.ponytail) | `local.guanwenbo.ponytail` | 1.0.0 |
 | `agent/` | [Captcha Kit 验证码助手](./plugins/agent/local.guanwenbo.captcha-kit) | `local.guanwenbo.captcha-kit` | 0.1.0 |
-| `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.2 |
+| `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.3 |
 
 可用的分类：`agent/` `dev/` `writing/` `productivity/` `data/` `diagram/` `system/` `misc/`，各自的边界写在对应目录的 `README.md` 里。
 

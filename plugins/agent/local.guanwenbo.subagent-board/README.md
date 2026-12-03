@@ -41,11 +41,25 @@ subagent、跑在哪一步。
 subagent 自己跑的过程不会逐条写进父会话，所以两次上报之间看板只能显示「已用时」在走。
 卡片上直接标了检查点有多旧，不假装是实时流。
 
+## 自更新
+
+宿主的 `market.applyUpdates` 只覆盖 `source=marketplace` 的插件，本地安装的拿不到那条更新通道，
+所以这里内置了 `updater.js`（与 archify / excalidraw-studio 同一份实现，字节完全一致）：
+
+- 更新源：仓库根 `latest.json` → `releases/local.guanwenbo.subagent-board-<版本>.piplug`
+- `net.fetch` 只访问 `raw.githubusercontent.com`；下载后校验 `size` 与 `sha256`，不符直接拒绝
+- 解包只接受 store-only 条目，拒绝绝对路径与 `..` 逃逸；替换前把旧文件备份到系统临时目录
+  `pi-subagent-board-update`，失败可 `rollback`
+- 启动时**静默查一次**，有新版本只弹一条通知，不偷偷换文件；替换要你主动跑命令
+  「Subagent 看板: 更新插件」（或「检查更新」只看不动）
+- 替换完要**重启 PI-Desktop** 才生效
+
 ## 不做什么
 
 - 不写任何文件（除了缓存全在内存里）。
 - 不启动、不停止、不干预任何 agent。
-- 不出网。
+- 不访问除 `raw.githubusercontent.com` 之外的任何地址（只有自更新会出网）。
+- 不写插件目录以外的文件：自更新只覆盖自己这个目录，旧文件备份在系统临时目录。
 - 不读会话正文：只解析 `Task` / `TaskWait` / `TaskList` / `TaskStop` 四种工具调用行，其余行在
   解析前就被字符串过滤掉了。
 
@@ -92,12 +106,17 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
 - 未验证：在 PI-Desktop 插件页加载这个目录后的真实渲染（需要人工点一次「Load development plugin」），
   以及宿主 `session.list` 返回字段与本机数据结构完全一致（不同版本可能字段名不同）。
 
+- 自更新实测（0.1.3，把插件副本的版本伪造成 0.0.1 后跑真网络）：启动静默查到 0.1.2 并弹通知；
+  `检查更新` 提示「可用」；`更新插件` 完成下载 → sha256/size 校验 → 解包 7 个文件 → 覆盖目录
+  → manifest 变成 0.1.2 → 提示重启。`applyStaged` 同时删掉了旧包里没有的文件，备份留在临时目录。
+
 ## 宿主校验结果（`PluginCheck`）
 
 通过，两条预期警告，都是事实而不是噪音：
 
 - `permission.high-risk`：`session.read.all` 需要用户显式授权 —— 看板要按会话归组就绕不开它。
-- `permission.unused`：`fs.read` 报了「没调用 `pi.fs.*`」。确实没调用：会话记录在应用数据目录
-  下、不在工作区里，`pi.fs` 只能覆盖工作区且会逐次弹授权，所以这里用 `node:fs` 直读同一批文件
-  （路径固定在 `~/.pi-desktop/sessions`，只读 `*.jsonl`）。权限声明保留，是为了让「它会读文件」
-  这件事在安装时对用户可见，而不是藏在代码里。
+- `permission.unused` ×2：`fs.read` 与 `net.fetch` 都被报「main.js 没调用」。属实但会误导 ——
+  真正读文件和下载都在 `updater.js`（`pi.net.fetch`，域名受 `manifest.net.domains` 约束）与
+  `node:fs`（会话记录在应用数据目录下、不在工作区里，`pi.fs` 只能覆盖工作区且会逐次弹授权）。
+  `PluginCheck` 只扫 `main.js`，所以看不到这些调用点。权限声明保留，是为了让「它会读会话记录、
+  会访问 raw.githubusercontent.com」在安装时对用户可见，而不是藏在代码里。
