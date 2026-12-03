@@ -43,6 +43,8 @@ subagent、跑在哪一步。
 - 展开卡片显示**子 agent 自己执行的每一步**（不是光一个工具名）：读取了哪个文件、读了哪些行、
   搜了什么、几处匹配、改了哪个文件 `+4 -1`、跑了什么命令 `exit 0`、思考摘要、回复摘要 ——
   倒序排列，放在 **220px 高的滚动窗口**里，一百多步也不会把卡片撑长
+- **版面比例**：简报 `max-height: 96px`（自己滚，只交代任务）、报告 220px、
+  执行步骤 `max-height: min(60vh, 460px)` + `overscroll-behavior: contain`（滚轮只滚步骤，不带动整页）
 - 数据来源：宿主把被委派 agent 的每一步写进父会话记录，消息级 `meta.parentToolCallId` 指回那次
   Task 调用，`blocks[].args/result` 就是参数的原始入参和结果；`lib/steps.js` 把它们压成
   「动词 + 内容 + 右侧标签」一行摘要
@@ -159,6 +161,10 @@ subagent 自己跑的过程不会逐条写进父会话，所以两次上报之�
   `读取 …StateFetchEnum.java | 68 行`、`搜索 setRefund\( | 3 行匹配`、`修改 …AbstractRightAssembler.java | +4 -1`、
   `运行 mvn … | exit 0`、`思考 …`、`回复 我先并行查看仓库当前状态…`；34 条委派里 33 条有步骤。
   浏览器里时间/动词/内容/标签四列渲染正常，运行中 2 秒节流重取详情（调用数 +1）。
+
+- 版面实测（0.1.9，390×766 的窄面板）：简报 96px（内部 scrollHeight 1016 自己滚）、
+  步骤窗口 460px（40 行、scrollHeight 815，可滚且 scrollTop 可控）、滚轮作用在步骤上时页面
+  list 的 scrollTop 不变。
 
 ## 宿主校验结果（`PluginCheck`）
 

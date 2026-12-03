@@ -585,7 +585,7 @@
     } else {
       if (cached.brief) {
         body.appendChild(node("h4", "", t("brief")));
-        body.appendChild(node("pre", "", cached.brief));
+        body.appendChild(node("pre", "is-brief", cached.brief));
       }
       if (delegation.live) {
         body.appendChild(node("h4", "", t("steps")));
@@ -593,7 +593,7 @@
       }
       if (cached.report) {
         body.appendChild(node("h4", "", t("report")));
-        body.appendChild(node("pre", "", cached.report));
+        body.appendChild(node("pre", "is-report", cached.report));
       }
       if (!cached.brief && !cached.report && !delegation.error) {
         body.appendChild(node("div", "empty", t("dEmpty")));

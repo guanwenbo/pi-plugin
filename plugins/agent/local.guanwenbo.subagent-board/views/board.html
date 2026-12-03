@@ -301,8 +301,9 @@
         list-style: none;
         display: grid;
         gap: 1px;
-        /* 步骤会攒到几十上百条：给个固定窗口自己滚，别把卡片撑长 */
-        max-height: 220px;
+        /* 步骤会攒到几十上百条：给个大一点的固定窗口自己滚，别把卡片撑长 */
+        max-height: min(60vh, 460px);
+        min-height: 132px;
         overflow-y: auto;
         overscroll-behavior: contain;
         /* 关掉滚动锚定：否则重绘时浏览器自己挪 scrollTop，看着像被拽走 */
@@ -359,6 +360,9 @@
         letter-spacing: 0.04em;
         text-transform: uppercase;
       }
+      /* 简报只是交代任务，矮一点；执行步骤才是要看的内容，占大头 */
+      .card-body pre.is-brief { max-height: 96px; }
+      .card-body pre.is-report { max-height: 220px; }
       .card-body pre {
         margin: 0;
         max-height: 260px;
