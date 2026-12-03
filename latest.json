@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T11:55:04.067Z",
+  "generatedAt": "2026-12-03T12:31:22.186Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "会话指挥中心：手机远程监控/指挥 PI-Desktop 会话，计划批准、截屏兜底、通知、Cloudflare HTTPS 入口、依赖自动安装"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.6",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.6.piplug",
-      "sha256": "1fdafb20bc1b37a688deb2285238d4b0d43aabb369f9b4d7f90ab6bf2685eb95",
-      "size": 129266,
-      "notes": "0.1.6 真正的自动更新：加载后 20 秒首查、之后每 6 小时复查（可设），查到新版默认自动下载安装并弹通知说明重启生效；新增 notify 权限与日志，命令注册失败不再连带跳过更新检查；页脚显示版本/可更新/待重启"
+      "version": "0.1.7",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.7.piplug",
+      "sha256": "a9faa1cab9be94625afd3c7a6b47ee3e545ae631b4d0984c620665f9ba8dfc1d",
+      "size": 130803,
+      "notes": "0.1.7 执行步骤改成 220px 滚动窗口（最多 50 步），一百多步不再把卡片撑长；刷新只更新步骤内容且保住滚动位置（贴顶跟最新、滚下去停在原地）"
     }
   }
 }
