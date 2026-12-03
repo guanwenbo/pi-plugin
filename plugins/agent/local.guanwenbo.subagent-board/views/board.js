@@ -55,6 +55,8 @@
       dEmpty: "没有更多细节",
       note_warmingUp: "还有 {pending} 个会话在扫描",
       note_scanTruncated: "只扫描最近 {max} 个会话",
+      note_tailOnly: "{sessions} 个会话记录过大，只读了最近 {mb}MB",
+      note_stillReading: "还有 {sessions} 个会话在继续读记录",
       note_sessionListFromFiles: "宿主会话列表不可用，按记录文件兜底",
       note_transcriptsUnavailable: "读不到会话记录目录",
       diag_title: "看板出错了",
@@ -108,6 +110,8 @@
       dResumed: "Resumed from",
       dEmpty: "No further detail",
       note_warmingUp: "Scanning {pending} more sessions",
+      note_tailOnly: "{sessions} oversized transcript(s): only the last {mb}MB read",
+      note_stillReading: "Still reading {sessions} more transcript(s)",
       note_scanTruncated: "Only the newest {max} sessions are scanned",
       note_sessionListFromFiles: "Host session list unavailable; falling back to transcript files",
       note_transcriptsUnavailable: "Cannot read the session transcript directory",
@@ -321,7 +325,13 @@
     elapsed.dataset.started = delegation.startedAt === null ? "" : String(delegation.startedAt);
     elapsed.dataset.finished = delegation.finished ? "1" : "0";
     elapsed.dataset.elapsed = delegation.elapsedMs === null ? "" : String(delegation.elapsedMs);
-    elapsed.textContent = fmtDuration(delegation.elapsedMs);
+    // 运行中就用「现在 - 开始时间」自己算，别用快照里那个会过期的 elapsedMs，
+    // 否则每次刷新都会看到计时器往回跳一下。
+    var liveMs =
+      delegation.finished || delegation.startedAt === null
+        ? delegation.elapsedMs
+        : Date.now() - delegation.startedAt;
+    elapsed.textContent = fmtDuration(liveMs);
     nameRow.appendChild(elapsed);
     title.appendChild(nameRow);
     if (delegation.label) title.appendChild(node("div", "desc", delegation.label));

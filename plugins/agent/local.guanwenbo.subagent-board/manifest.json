@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.subagent-board",
   "name": "Subagent 看板",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "以会话为单位看 subagent：哪个会话在跑、跑的是哪些 subagent、到哪一步了。只读，不控制任何 agent。",
   "i18n": {
     "en": {

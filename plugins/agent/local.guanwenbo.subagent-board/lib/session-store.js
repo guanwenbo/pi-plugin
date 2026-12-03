@@ -15,15 +15,21 @@ const os = require("node:os");
 const path = require("node:path");
 const { createLedger } = require("./ledger");
 
-/** 超过这个体积的会话记录不解析：正常会话是几 MB，异常大的文件先跳过并如实标注。 */
-const MAX_FILE_BYTES = 64 * 1024 * 1024;
+/**
+ * 单次读取的块大小，以及「第一次读一个小几 MB 的文件」和「读一个几百 MB 的
+ * 巨无霸」两种情况的界线：
+ *   · 首次读取最多回溯 FIRST_READ_TAIL_BYTES，只要最近的委派都在尾部就够了；
+ *   · 一次 refresh 最多读 MAX_CHUNKS_PER_CALL 块，剩下的下一轮续读，
+ *     这样打开面板不会被 360MB 的会话按住几秒。
+ */
+const CHUNK_BYTES = 8 * 1024 * 1024;
+const FIRST_READ_TAIL_BYTES = 48 * 1024 * 1024;
+const MAX_CHUNKS_PER_CALL = 4;
 /** 缓存多少个会话的账本，超出后按最旧访问淘汰。 */
 const MAX_TRACKED = 400;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-/** 尾部不满一行时留给下一轮的缓冲上限。 */
-const MAX_TAIL_BYTES = 4 * 1024 * 1024;
 
-/** @type {Map<string, {offset:number, size:number, mtimeMs:number, ledger:object|null, tooLarge:boolean}>} */
+/** @type {Map<string, {offset:number, size:number, mtimeMs:number, ledger:object|null, truncatedHead:boolean, pending:boolean}>} */
 const cache = new Map();
 
 function sessionsDir() {
@@ -90,7 +96,7 @@ function prune(validIds) {
  * 尾部不完整的一行留到下一轮，避免把正在写的行解析成半截 JSON。
  */
 function readChunk(file, offset, size) {
-  const length = Math.min(size - offset, MAX_TAIL_BYTES);
+  const length = Math.min(size - offset, CHUNK_BYTES);
   if (length <= 0) return { text: "", consumed: 0 };
   const buffer = Buffer.allocUnsafe(length);
   let read;
@@ -129,7 +135,7 @@ function parseLines(text) {
  * 把一个会话的账本刷新到最新。
  *
  * @param {string} sessionId
- * @returns {{available:boolean, tooLarge?:boolean, size:number, mtimeMs:number, changed:boolean, delegations:object[], stats:object}}
+ * @returns {{available:boolean, size:number, mtimeMs:number, changed:boolean, truncatedHead:boolean, pending:boolean, delegations:object[], stats:object}}
  */
 function refresh(sessionId) {
   const file = sessionFile(sessionId);
@@ -143,47 +149,54 @@ function refresh(sessionId) {
   }
 
   let entry = cache.get(sessionId);
-  const changed = entry === undefined || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs;
-  if (!changed && entry !== undefined) {
+  const unchanged = entry !== undefined && entry.size === stat.size && entry.mtimeMs === stat.mtimeMs && !entry.pending;
+  if (unchanged) {
     const snapshot = entry.ledger === null ? { delegations: [], stats: emptyStats() } : entry.ledger.snapshot();
     return {
       available: true,
       size: stat.size,
       mtimeMs: stat.mtimeMs,
       changed: false,
+      truncatedHead: entry.truncatedHead === true,
+      pending: false,
       delegations: snapshot.delegations,
       stats: snapshot.stats,
     };
   }
 
-  if (stat.size > MAX_FILE_BYTES) {
-    cache.set(sessionId, { offset: 0, size: stat.size, mtimeMs: stat.mtimeMs, ledger: null, tooLarge: true });
-    return { available: true, tooLarge: true, size: stat.size, mtimeMs: stat.mtimeMs, changed: true, delegations: [], stats: emptyStats() };
-  }
-
-  // 文件被重写（体积变小）或首次读到：整本重建。
+  // 首次读到、或文件被重写（体积小于已读偏移）：重建账本。
   const rebuild = entry === undefined || entry.ledger === null || stat.size < entry.offset;
   if (rebuild) {
-    entry = { offset: 0, size: 0, mtimeMs: 0, ledger: createLedger(), tooLarge: false };
+    const start = Math.max(0, stat.size - FIRST_READ_TAIL_BYTES);
+    entry = {
+      offset: start,
+      size: 0,
+      mtimeMs: 0,
+      ledger: createLedger(),
+      truncatedHead: start > 0,
+      pending: false,
+    };
   }
 
   let offset = entry.offset;
   let guard = 0;
-  // 一轮最多读 4 段尾部，避免刚打开就吃掉几十 MB。
-  while (offset < stat.size && guard < 4) {
+  while (offset < stat.size && guard < MAX_CHUNKS_PER_CALL) {
     const chunk = readChunk(file, offset, stat.size);
+    // consumed === 0：尾部只有半行（正在写），下一轮再读。
     if (chunk.consumed === 0) break;
     entry.ledger.ingest(parseLines(chunk.text));
     offset += chunk.consumed;
     guard += 1;
   }
+  const pending = offset < stat.size;
 
   cache.set(sessionId, {
     offset,
     size: stat.size,
     mtimeMs: stat.mtimeMs,
     ledger: entry.ledger,
-    tooLarge: false,
+    truncatedHead: entry.truncatedHead === true,
+    pending,
   });
 
   const snapshot = entry.ledger.snapshot();
@@ -192,6 +205,8 @@ function refresh(sessionId) {
     size: stat.size,
     mtimeMs: stat.mtimeMs,
     changed: true,
+    truncatedHead: entry.truncatedHead === true,
+    pending,
     delegations: snapshot.delegations,
     stats: snapshot.stats,
   };
@@ -236,6 +251,8 @@ function isChanged(sessionId) {
   const stat = statFile(file);
   if (stat === null) return false;
   const entry = cache.get(sessionId);
+  // 上一轮没读完（大文件分块读）：还得继续，即使文件没变。
+  if (entry !== undefined && entry.pending === true) return true;
   return entry === undefined || entry.size !== stat.size || entry.mtimeMs !== stat.mtimeMs;
 }
 

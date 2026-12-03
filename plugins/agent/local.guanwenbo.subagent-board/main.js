@@ -224,6 +224,8 @@ async function buildSnapshot(payload) {
 
   const refreshed = new Map();
   let pending = 0;
+  let tailOnly = 0;
+  let stillReading = 0;
   let budget = CHANGED_BUDGET;
   for (const sessionId of queue.slice(0, settings.maxSessions + 1)) {
     let changed;
@@ -240,11 +242,15 @@ async function buildSnapshot(payload) {
       }
       budget -= 1;
     }
+    let result;
     try {
-      refreshed.set(sessionId, store.refresh(sessionId));
+      result = store.refresh(sessionId);
     } catch {
       continue;
     }
+    if (result.truncatedHead) tailOnly += 1;
+    if (result.pending) stillReading += 1;
+    refreshed.set(sessionId, result);
   }
   store.prune(new Set(refreshed.keys()));
 
@@ -311,6 +317,8 @@ async function buildSnapshot(payload) {
   if (!listing.transcriptsAvailable) notes.push({ code: "transcriptsUnavailable" });
   if (listing.source === "files") notes.push({ code: "sessionListFromFiles" });
   if (pending > 0) notes.push({ code: "warmingUp", params: { pending } });
+  if (tailOnly > 0) notes.push({ code: "tailOnly", params: { sessions: tailOnly, mb: 48 } });
+  if (stillReading > 0) notes.push({ code: "stillReading", params: { sessions: stillReading } });
   if (candidates.length >= settings.maxSessions) notes.push({ code: "scanTruncated", params: { max: settings.maxSessions } });
 
   return {
