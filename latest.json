@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T02:59:39.098Z",
+  "generatedAt": "2026-12-08T03:43:15.758Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -45,11 +45,11 @@
       "notes": "0.1.11 修复实时委派看不到简报/步骤：实时条目与落盘账本用了两套 key（live:/d:），board.detail 永远查不到；现在合并时沿用账本 key，查不到再按 delegationId 兜底。真会话验证：170 步 + 简报 4002 字符都能出来"
     },
     "gwb.pi-workflow-gates": {
-      "version": "0.18.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/gwb.pi-workflow-gates-0.18.0.piplug",
-      "sha256": "ca2923cad50433b962bd0a811708857dd6245fbb99645567055677e2d48e3a6c",
-      "size": 363656,
-      "notes": "0.18.0：插件迁入 pi-plugin 仓库发布；自更新通道改为本仓 latest.json（按 id 取条目、sha256 校验），id 与全部工具不变；工作流资产在 workflow/，打包前自动内嵌"
+      "version": "0.19.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/gwb.pi-workflow-gates-0.19.0.piplug",
+      "sha256": "5d0537f79afbd4d322edd499ea845ffaadf2af7b69c462af4f0ed2f74c4b3385",
+      "size": 393632,
+      "notes": "0.19.0 新增 state_advance：节点完成后自动连推，只在四处人工闸停（方案复审 reviewed→confirmed、测试完成 testing→ready-release、上线完成 ready-release→released、复盘确认 released→archived）；证据门槛按级别（T0/T1 只看邻接，T2-T4 每跳要产物），回退不自动走；停在 ready-release 时返回 09-release.md 发布 Checklist 未通过项，用于整理上线配置；插件不执行任何上线动作。命令模板统一改为调 state_advance，禁止手工改 status。"
     },
     "gwb.pi-code-review": {
       "version": "0.2.1",
