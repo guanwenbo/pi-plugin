@@ -1,0 +1,50 @@
+plugins/dev/gwb.pi-workflow-gates/README.md
+  h_b98c004121ae66 12,28-44
+plugins/dev/gwb.pi-workflow-gates/main.js
+  h_b98c004121ae66 925-1168,2209-2225
+plugins/dev/gwb.pi-workflow-gates/manifest.json
+  h_b98c004121ae66 5-6,89-121
+plugins/dev/gwb.pi-workflow-gates/scaffold.generated.js
+  h_b98c004121ae66 10
+plugins/dev/gwb.pi-workflow-gates/test/advance.js
+  h_b98c004121ae66 1-235
+plugins/dev/gwb.pi-workflow-gates/test/contract.js
+  h_b98c004121ae66 26-33
+plugins/dev/gwb.pi-workflow-gates/test/packed-install.js
+  h_b98c004121ae66 74-76
+plugins/dev/gwb.pi-workflow-gates/test/smoke.js
+  h_b98c004121ae66 91-93
+workflow/.pi/commands/breakdown.md
+  h_b98c004121ae66 38
+workflow/.pi/commands/change.md
+  h_b98c004121ae66 38,40
+workflow/.pi/commands/cr.md
+  h_b98c004121ae66 47,91
+workflow/.pi/commands/design.md
+  h_b98c004121ae66 29
+workflow/.pi/commands/dev.md
+  h_b98c004121ae66 27
+workflow/.pi/commands/pre-release.md
+  h_b98c004121ae66 32-33
+workflow/.pi/commands/req-clarify.md
+  h_b98c004121ae66 42-43
+workflow/.pi/commands/retro.md
+  h_b98c004121ae66 54
+workflow/.pi/commands/review.md
+  h_b98c004121ae66 45,47
+workflow/.pi/commands/test-plan.md
+  h_b98c004121ae66 25,41
+workflow/docs/ORCHESTRATOR.md
+  h_b98c004121ae66 65-75,85,139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fd15d7ffba2894991b144dd493db37410bcad43",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
