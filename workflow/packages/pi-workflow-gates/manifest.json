@@ -1,0 +1,396 @@
+{
+  "schemaVersion": 1,
+  "id": "gwb.pi-workflow-gates",
+  "name": "PI-Workflow Gates",
+  "version": "0.17.0",
+  "description": "pi-workflow 机械层门禁：建档与体量分级（req_init T0-T4）、状态机（state_check/state_transition 按级别裁剪）、EP-07 账本（metrics_record 含打回原因）、分层扫描（layer_scan）、变更编号（chg_next）、跨项目依赖与承接（registry_dep/registry_list/req_derive/answer_return）、一键接入（adopt_project）、文档机械检查（design_lint/trace_matrix）、验收证据（verify_record）、过程流水（log_append）、派发纪律（dispatch_record）、活规格（spec_merge）、一致性闸（analyze/converge/rework_top/resume_hint/pending_effects）、插件更新（check_update）。",
+  "main": "main.js",
+  "safetyNotes": "读当前工作区全部源码（用于依赖扫描）与 requirements/、docs/ 目录；写仅限 requirements/ 目录（含 log/ 过程流水与 evidence.json）。插件加载时把斜杠命令模板写入用户级 ~/.pi/agent/prompts（只覆盖带 managed-by 标记的文件，绝不改用户自己的同名模板）。adopt_project / req_derive 会按显式目标路径写入另一个本地 git 仓库（同步命令与文档、投放承接简报），执行前会校验目标路径与接入状态。自更新：加载时与每 4 小时读取 GitHub Release 的 latest.json，发现新版本会下载对应 .piplug 并覆盖插件自身安装目录（仅当安装在 plugins/installed 下；开发态不自我覆盖），重启 App 或 Reload 后生效；可用插件设置 autoUpdate=false 关闭自动安装、autoUpdateCheck=false 关闭检查。网络：仅访问上述版本清单与 .piplug 下载地址，不采集、不上传任何数据。不删业务文件、不执行进程。",
+  "contributes": {
+    "agentTools": [
+      {
+        "name": "req_init",
+        "description": "创建需求档案：生成编号 REQ-YYYYMMDD-<slug>、创建 requirements/<编号>/ 目录并从 docs/templates 拷贝 00-meta/01-intake/SUMMARY 模板（frontmatter 填好 id/title/status=draft/日期）。目录已存在则拒绝。/req-new 必须调用本工具建档，不得手工创建。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "需求标题（中文）"
+            },
+            "slug": {
+              "type": "string",
+              "description": "需求英文 slug，小写字母数字与连字符，如 order-timeout"
+            },
+            "owner": {
+              "type": "string",
+              "description": "负责人，缺省为「待填写」"
+            },
+            "priority": {
+              "type": "string",
+              "description": "优先级 P0-P3，缺省 P2"
+            }
+          },
+          "required": [
+            "title",
+            "slug"
+          ]
+        }
+      },
+      {
+        "name": "state_check",
+        "description": "阶段门禁校验（物理拦截）：读取 requirements/<reqId>/00-meta.md 的 status，校验是否满足指定命令的前置状态。返回 ok=false 时附 hint（应提示用户的「请先执行 /xxx」话术）。任何命令执行前必须先调本工具，ok=false 时禁止继续。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号 REQ-YYYYMMDD-<slug>"
+            },
+            "command": {
+              "type": "string",
+              "description": "命令名，如 design / review / breakdown / dev / cr / test-plan / pre-release / retro"
+            }
+          },
+          "required": [
+            "reqId",
+            "command"
+          ]
+        }
+      },
+      {
+        "name": "state_transition",
+        "description": "状态流转：校验流转合法性（按状态机邻接表），合法则更新 00-meta.md 的 status/updated 并向「状态变更日志」表追加一行（时间/从状态/到状态/agent/备注）。非法流转直接拒绝并返回允许的目标状态列表。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号"
+            },
+            "to": {
+              "type": "string",
+              "description": "目标状态，如 clarified/designing/reviewed/confirmed/planned/developing/cr-agent/cr-human/cr-confirmed/testing/ready-release/released/archived/blocked/change-requested"
+            },
+            "note": {
+              "type": "string",
+              "description": "备注（如「人工复审通过」「打回：xxx」）；blocked/change-requested 必填原因"
+            }
+          },
+          "required": [
+            "reqId",
+            "to"
+          ]
+        }
+      },
+      {
+        "name": "metrics_record",
+        "description": "EP-07 账本计数：更新 00-meta.md 过程指标表。cr_round=CR 轮次 +1（备注自动写 N = N-1 + 1 可核算式）；rework=返工次数 +1；human_reject=人工打回原因追加一条（含日期，同时返工 +1）。禁止手工改这些数值。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "cr_round",
+                "rework",
+                "human_reject"
+              ],
+              "description": "计数类型"
+            },
+            "note": {
+              "type": "string",
+              "description": "备注；human_reject 必填打回原因，rework 建议填阶段"
+            }
+          },
+          "required": [
+            "reqId",
+            "kind"
+          ]
+        }
+      },
+      {
+        "name": "layer_scan",
+        "description": "分层与域间依赖物理扫描（Java）：按包名正则判定每个类的层与所属域，检查①下层调上层/逆向依赖 ②域间直接调用（跨域必须经组装层）③类级循环依赖，全部输出为 blocker 清单。CR 第零阶段与固定检查项①②⑤⑫应优先调用本工具，不得只靠肉眼排查。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "basePackage": {
+              "type": "string",
+              "description": "项目根包名，如 com.jd.gw.card.center；只分析该前缀的 import"
+            },
+            "srcPath": {
+              "type": "string",
+              "description": "扫描根目录（相对工作区），缺省为工作区根"
+            },
+            "layers": {
+              "type": "array",
+              "description": "层定义，按调用顺序从上到下；patterns 命中类的 package 即归该层",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "层名，如 api / business / external"
+                  },
+                  "patterns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "包名正则，如 [\"controller|facade|consumer|listener|job\"]"
+                  }
+                },
+                "required": [
+                  "name",
+                  "patterns"
+                ]
+              }
+            },
+            "domains": {
+              "type": "object",
+              "description": "域名 → 包前缀映射，如 {\"user\":\"com.jd.gw.user\"}；不传则跳过域间检查"
+            },
+            "assembly": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "组装层包前缀（允许跨域调用），如 [\"com.jd.gw.app.assembly\"]"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "增量模式：只扫描这些 .java 文件（相对工作区路径）"
+            },
+            "allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "豁免规则：import 命中这些正则则跳过检查（如 SPI 接口在业务层、实现在外部依赖层）"
+            },
+            "includeTests": {
+              "type": "boolean",
+              "description": "是否包含 src/test 测试代码，默认 false（测试代码不受分层门禁约束）"
+            }
+          },
+          "required": [
+            "basePackage",
+            "layers"
+          ]
+        }
+      },
+      {
+        "name": "chg_next",
+        "description": "变更编号自增：读取 requirements/<reqId>/changes/CHANGES.md，返回最大 CHG-NN + 1（无台账时返回 CHG-01）。/change 创建变更单前必须调用，禁止手数编号。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号 REQ-YYYYMMDD-<slug>"
+            }
+          },
+          "required": [
+            "reqId"
+          ]
+        }
+      },
+      {
+        "name": "registry_dep",
+        "description": "跨项目依赖管理（只告警不阻塞）：add 建立 REQ 间依赖（双写注册中心与本档案 frontmatter dependsOn），remove 移除，list 查看依赖及其最新状态。返回 warnings 列出尚未发布的依赖项，供人工把控节奏。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号 REQ-YYYYMMDD-<slug>"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "add",
+                "remove",
+                "list"
+              ],
+              "description": "操作类型"
+            },
+            "depReqId": {
+              "type": "string",
+              "description": "被依赖的需求编号（add/remove 必填；对方须已在注册中心登记）"
+            }
+          },
+          "required": [
+            "reqId",
+            "action"
+          ]
+        }
+      },
+      {
+        "name": "registry_list",
+        "description": "跨项目需求全景：返回注册中心里所有项目的需求（按项目分组，含状态、dependsOn、blockedBy 未发布依赖）。面板与父 Agent 用来掌握跨项目节奏。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "adopt_project",
+        "description": "一键接入：把目标 git 仓库接入 pi-workflow（同步 .pi/commands + .pi/prompts（宿主斜杠命令入口）+ docs/ + requirements/README.md，补 .gitignore 忽略镜像，自检三件套）。幂等：重复执行只覆盖同步，旧 docs 会备份。跨仓写入走原生 fs，因此需要在目标仓所在机器本地执行。新仓接入必须先调本工具，禁止手工复制目录。",
+        "risk": "high",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "projectPath": {
+              "type": "string",
+              "description": "目标仓绝对路径（必须是已有 .git 的 git 仓库）"
+            },
+            "sourceRoot": {
+              "type": "string",
+              "description": "工作流源资产根（含 .pi/commands 与 docs/templates 的仓根）；缺省自动探测插件内嵌脚手架 / 当前仓库"
+            }
+          },
+          "required": [
+            "projectPath"
+          ]
+        }
+      },
+      {
+        "name": "req_derive",
+        "description": "跨项目承接（派生需求）：本仓父需求发起到目标仓的子需求承接。校验目标仓已接入 → 生成建档简报（本仓留档 + 目标仓 requirements/.inbox/）→ 父需求 dependsOn 挂到派生子需求（只告警不阻塞）→ 回填本仓 01-intake 的「跨项目承接记录」。幂等：同一父需求 + 同一目标仓重跑复用已派生编号。不在目标仓直接建档——建档由目标仓 agent 用 /req-new 接力。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "本仓父需求编号 REQ-YYYYMMDD-<slug>"
+            },
+            "targetProject": {
+              "type": "string",
+              "description": "目标仓绝对路径，或注册中心里已登记的仓名（支持片段匹配）"
+            },
+            "title": {
+              "type": "string",
+              "description": "派生子需求标题；缺省「<父需求标题>（<目标仓> 侧）」"
+            },
+            "slug": {
+              "type": "string",
+              "description": "派生子需求 slug；缺省由父 slug + 目标仓名生成"
+            },
+            "note": {
+              "type": "string",
+              "description": "交给目标仓承接的范围（接口/能力边界），写入简报"
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "待目标仓答复的待定项，写入简报 Q 清单"
+            }
+          },
+          "required": [
+            "reqId",
+            "targetProject"
+          ]
+        }
+      },
+      {
+        "name": "check_update",
+        "description": "检查插件版本：读取版本清单（默认仓库 main 分支的 latest.json）与本机 manifest 比对，返回 current/latest/upToDate/downloadUrl/notes。force 忽略 24h 缓存；download=true 时把新版 .piplug 下到 ~/Downloads（最后一步安装仍需用户在 Plugins 页面确认，宿主没有静默安装 API）。离线时返回 ok=false 且不影响本地功能。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "force": {
+              "type": "boolean",
+              "description": "忽略 24 小时缓存，强制联网检查"
+            },
+            "download": {
+              "type": "boolean",
+              "description": "发现新版本时顺手下载 .piplug 到 ~/Downloads"
+            },
+            "source": {
+              "type": "string",
+              "description": "覆盖版本清单地址（测试或内网镜像用；生产留空）"
+            }
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "gwb.pi-workflow-gates.dashboard",
+        "title": "打开需求看板 / Open PI-Workflow Dashboard",
+        "keywords": [
+          "workflow",
+          "需求",
+          "看板",
+          "dashboard"
+        ]
+      }
+    ],
+    "views": [
+      {
+        "id": "dashboard",
+        "title": {
+          "en": "Requirements",
+          "zh-CN": "需求看板"
+        },
+        "icon": "book",
+        "entry": "renderer/index.html",
+        "order": 45
+      }
+    ]
+  },
+  "permissions": [
+    "agent.tool.register",
+    "fs.read",
+    "fs.write",
+    "ui.panel",
+    "ui.view"
+  ],
+  "fs": {
+    "read": {
+      "root": "workspace",
+      "scope": [
+        "**"
+      ]
+    },
+    "write": {
+      "root": "workspace",
+      "scope": [
+        "requirements/**"
+      ]
+    }
+  },
+  "engines": {
+    "piDesktop": ">=0.9.0"
+  },
+  "activationEvents": [
+    "onStartup"
+  ],
+  "ui": {
+    "panel": "renderer/index.html",
+    "title": {
+      "en": "PI-Workflow Dashboard",
+      "zh-CN": "PI-Workflow 需求看板"
+    }
+  }
+}
