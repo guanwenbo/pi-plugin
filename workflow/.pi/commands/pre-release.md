@@ -29,8 +29,8 @@ description: 上线检查：派发发布工程师执行发布 Checklist 并产�
    - **监控告警**：新增指标/告警规则、看板链接、告警接收人
    - **灰度策略**：灰度范围、放量节奏、熔断/止损条件
    - **依赖服务确认**：上下游服务版本、联调结论、依赖方确认记录
-3. 存在「未就绪」项时，父 Agent 向用户汇报并等待处理；可将 `00-meta.md` 的 `status` 置为 `blocked` 并记录原因。
-4. 全部项就绪后，父 Agent 更新 `00-meta.md`：`status: ready-release`，更新 `updated`，并向用户申请发布许可。
+3. 存在「未就绪」项时，父 Agent 向用户汇报并等待处理；可将状态置为阻塞：`state_transition {reqId, to:"blocked", note:"<未就绪项>"}`。
+4. 测试团队反馈通过、全部项就绪后：调 `state_advance {reqId, to:"ready-release", note:"测试团队已通过，上线配置已整理"}`，并把 `09-release.md` 的 Checklist 摘要呈现给用户（**上线由用户本人执行，本插件不执行任何发布动作**）；等用户告知已上线后再调 `state_advance {reqId, to:"released", note:"已上线"}`。
 
 ## 产出与状态流转
 

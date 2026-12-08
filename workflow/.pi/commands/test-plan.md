@@ -22,7 +22,7 @@ description: 测试执行与用例回归：执行设计期产出的测试用例�
 
 ## 执行流程
 
-1. 父 Agent 更新 `00-meta.md`：`status: testing`，更新 `updated`。
+1. 父 Agent 调 `state_advance {reqId, note:"开始测试"}`（自动推进到 testing；禁止手工改 status）。
 2. 派发 Task 子代理，任务简报：
    - 角色：测试工程师
    - 任务：执行设计期产出的测试用例，回填执行结果；针对实现差异补充用例
@@ -38,6 +38,6 @@ description: 测试执行与用例回归：执行设计期产出的测试用例�
 ## 产出与状态流转
 
 - 产出文件：`requirements/REQ-YYYYMMDD-<slug>/08-test-plan.md`
-- 状态流转：修改 `00-meta.md` 的 `status: testing`，更新 `updated`。
+- 状态流转：`state_advance {reqId, to:"testing", note:"测试开始"}`；测试执行交给测试团队，**不得自行推进到 ready-release**，须等用户告知「测试团队测试完成」。
 - 更新 `SUMMARY.md`：追加「测试阶段」摘要（≤5 行），含用例总数、AC 覆盖率、执行结论。
 - 测试执行通过后提示用户执行 `/pre-release <需求编号>`。

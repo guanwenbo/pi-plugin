@@ -51,6 +51,6 @@ description: 归档复盘：产出复盘报告与流程改进提案，归档需�
   - `requirements/REQ-YYYYMMDD-<slug>/11-retro.md`
   - `docs/EVOLUTION.md` 提案区新增提案（待用户审批，不自动生效）
   - 归档目录：`requirements/archived/REQ-YYYYMMDD-<slug>/`
-- 状态流转：复盘归档后修改 `00-meta.md` 的 `status: archived`，更新 `updated`（归档前先更新再移动目录）。
+- 状态流转：复盘完成后调 `state_advance {reqId, to:"archived", note:"复盘完成"}`（归档前先更新再移动目录；禁止手工改 status）。
 - 更新 `SUMMARY.md`：追加「复盘阶段」摘要（≤5 行），含目标达成结论、关键教训、提案数量。
 - 更新 `00-meta.md` 的 `metrics.耗时` 为 created 至归档的实际总耗时。

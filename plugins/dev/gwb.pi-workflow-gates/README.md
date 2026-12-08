@@ -9,6 +9,7 @@ pi-workflow 的**机械层门禁插件**：把「建档 / 状态机 / 账本」�
 | `req_init` | 创建需求档案：生成编号、建目录、拷贝模板、填 frontmatter；重复建档拒绝 | medium |
 | `state_check` | 命令前置状态校验，ok=false 附「请先执行 /xxx」话术 | low |
 | `state_transition` | 状态流转：按状态机邻接表校验，非法流转物理拒绝；自动写 frontmatter + 状态变更日志 | medium |
+| `state_advance` | 节点完成后**自动连推**：沿本级别流转表向前推进，只在四处人工闸停（方案复审 `reviewed→confirmed`、测试完成 `testing→ready-release`、上线完成 `ready-release→released`、复盘确认 `released→archived`）；T0/T1 只看邻接，T2-T4 每跳要产物证据；回退不自动走；带 `to` 表示人工授意可穿越闸并留痕；停在 ready-release 时返回 `09-release.md` 上线配置待填项 | medium |
 | `layer_scan` | 分层与域间依赖物理扫描（Java import 分析）：①下层调上层 ②域间直接调用（组装层豁免）③类级循环依赖；支持增量（传改动文件）、SPI 豁免（allow）、默认排除 src/test | low |
 | `chg_next` | 变更编号自增：读 CHANGES.md 返回最大 CHG-NN + 1 | low |
 | `registry_dep` | 跨项目依赖：add/remove/list，双写注册中心与档案 dependsOn，只告警不阻塞 | medium |
@@ -23,6 +24,23 @@ pi-workflow 的**机械层门禁插件**：把「建档 / 状态机 / 账本」�
 - 读：`requirements/**`、`docs/**`
 - 写：仅 `requirements/**`（跨仓操作 `adopt_project` / `req_derive` 按显式目标路径走原生 fs，见 manifest safetyNotes）
 - 网络：仅更新检查（读 `latest.json` + 下载 `.piplug`），不采集、不上传；不删文件，不改业务代码
+
+## 自动推进（state_advance）
+
+真实链路是「分析 → 设计 → 改代码自测 → 交测试团队 → 本人上线 → 复盘」，插件的自动链据此只在**需要外部信号**的四处停：
+
+| 停点 | 等谁 | 之后怎么走 |
+|---|---|---|
+| `reviewed → confirmed` | 用户看方案与用例 | 用户确认后 `state_advance {reqId, to:"confirmed", note:"方案复审通过"}` |
+| `testing → ready-release` | 测试团队 | 用户告知测试完成后 `state_advance {to:"ready-release"}`；此时返回 `09-release.md` 上线配置待填项 |
+| `ready-release → released` | 用户本人上线 | 用户告知已上线后 `state_advance {to:"released", note:"已上线"}`（要求 `09-release.md` 已填，插件不执行上线动作） |
+| `released → archived` | 用户确认复盘 | 复盘确认后 `state_advance {to:"archived"}` |
+
+其余节点（澄清、设计、评审、拆解、开发、Agent CR、一致性 CR、测试）由 `state_advance` 一次调用连着推，父 Agent 不需要逐跳算。
+
+- **证据门槛**：T0/T1 宽（只看邻接 + 既有 `require`），T2-T4 保守（每跳额外要求证据表里的产物齐）；既有 `require` 一并不放宽。
+- **回退不自动**：`developing`/`designing` 这类回退目标是判断动作，自动链不选。
+- **取舍已记录**：`cr-human → cr-confirmed` 与 `ready-release → released` 按业务现状不再作为人工闸内停（CR 结论自动确认、上线由用户告知后推进），这两步在 payload 里会带 `warnings`，日志写 `人工授意`/`自动推进`。
 
 ## 与命令的关系
 

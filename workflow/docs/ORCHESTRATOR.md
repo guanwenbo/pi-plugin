@@ -62,6 +62,17 @@ draft → clarifying → clarified → designing → reviewed → confirmed → 
 | `/retro` | `released` | `archived` |
 
 
+**自动推进的停点（`state_advance`）**：节点完成后父 Agent 调一次，插件按当前 `tier` 的流转表连推，只在下面四处停，其余节点自动走（回退与自环不自动走）：
+
+| 停点 | 等谁 | 之后怎么走 |
+|---|---|---|
+| `reviewed → confirmed` | 用户复审方案与用例 | `state_advance {reqId, to:"confirmed", note:"人工复审通过"}` |
+| `testing → ready-release` | 测试团队 | 用户告知测试完成后 `state_advance {reqId, to:"ready-release"}` |
+| `ready-release → released` | 用户本人上线 | 用户告知已上线后 `state_advance {reqId, to:"released", note:"已上线"}`（要求 09-release.md 已填；插件不执行上线动作） |
+| `released → archived` | 用户确认复盘 | `state_advance {reqId, to:"archived", note:"复盘完成"}` |
+
+证据门槛：T0/T1 只看邻接（加既有 `require`）；T2-T4 每跳额外要求证据产物（澄清 02 / 设计 03+08 / 评审 04 / 拆解 05 / 代码评审 06a / CR 报告 06 / 上线 09 / 归档 SUMMARY+11）。停在 `ready-release` 时插件返回 `09-release.md` 发布 Checklist 的未通过项，父 Agent 据此整理上线配置（配置项 / DB 迁移 / 回滚 SQL / 回滚方案 / 监控告警 / 灰度策略 / 依赖确认）。
+
 **分级门禁**：`state_check` 会按 `00-meta.md` 的 `tier` 裁剪——T0 不走 `/design`、`/review`、`/breakdown`、`/test-plan`；T1 不走 `/design`、`/review`。被拒时按 hint 处理：确需升级走 `/change`，不得绕行。
 
 **新增机械闸（顺序固定）**：
@@ -71,7 +82,7 @@ draft → clarifying → clarified → designing → reviewed → confirmed → 
 4. 每个任务完成 → `verify_record`（命令+退出码），再勾选
 5. **`/cr` 之前必须 `converge`**：补齐遗漏后重跑，clean 才进 `/cr`
 6. 任何评审、打回、决策 → `log_append`，不写进主链路文档
-**门禁执行（插件物理化，gwb.pi-workflow-gates v0.4.0+ 可用时强制）**：插件工具 `plugin_gwb_pi_workflow_gates_*` 存在时——建档必须调 `req_init`；每条命令执行前必须调 `state_check`（ok=false 即停止并提示 hint；返回的 `warnings` 含跨项目依赖告警，须原样转达用户）；任何状态变更必须调 `state_transition`（非法流转会被物理拒绝，并自动镜像到跨项目注册中心）；`metrics` 的 CR 轮次/返工次数/人工打回原因必须调 `metrics_record`；依赖扫描必须调 `layer_scan`；变更编号必须调 `chg_next`。**跨项目依赖**：建立/解除依赖必须调 `registry_dep`（add/remove/list，双写注册中心与档案 frontmatter dependsOn）；跨项目全景必须调 `registry_list`；依赖只告警不阻塞，节奏由用户人工把控。**禁止手工编辑 `00-meta.md` 的 status / metrics / dependsOn**。插件不可用（工具不存在）时才允许按门禁表手工校验，且须在返回中声明「插件缺失，走手工兜底」。
+**门禁执行（插件物理化，gwb.pi-workflow-gates v0.4.0+ 可用时强制）**：插件工具 `plugin_gwb_pi_workflow_gates_*` 存在时——建档必须调 `req_init`；每条命令执行前必须调 `state_check`（ok=false 即停止并提示 hint；返回的 `warnings` 含跨项目依赖告警，须原样转达用户）；任何状态变更必须调 `state_advance`（一个节点干完调一次，插件按级别自动连推到下一个人工闸或产物缺口；带 `to` 表示人工授意、可穿越人工闸并写进日志）或 `state_transition`（仅用于单跳与 blocked/change-requested 旁路态；非法流转会被物理拒绝），两者都会自动镜像到跨项目注册中心；`metrics` 的 CR 轮次/返工次数/人工打回原因必须调 `metrics_record`；依赖扫描必须调 `layer_scan`；变更编号必须调 `chg_next`。**跨项目依赖**：建立/解除依赖必须调 `registry_dep`（add/remove/list，双写注册中心与档案 frontmatter dependsOn）；跨项目全景必须调 `registry_list`；依赖只告警不阻塞，节奏由用户人工把控。**禁止手工编辑 `00-meta.md` 的 status / metrics / dependsOn**。插件不可用（工具不存在）时才允许按门禁表手工校验，且须在返回中声明「插件缺失，走手工兜底」。
 - **方案评审门禁（EP-03）**：`/design` 与 `/change` 产出方案文件（`03-design.md` / `changes/CHANGES.md`）后，父 Agent **必须先派发一轮架构师评审**（角色 架构师CR；模型取 `docs/role-bindings.json`，不在本文档硬编码），评审意见回写方案文件末尾「架构师评审意见」章节；评审未通过不得进入下一阶段（/review 评审、变更单批准）。同一方案最多复评 2 轮，未收敛上报用户决策。
 
 - **一致性 CR 门禁（EP-06）**：自测（预发/联调）全部完成后、执行 `/pre-release` 前，父 Agent 必须派发一轮**设计文档一致性评审**（角色 架构师CR；模型取 `docs/role-bindings.json`，不在本文档硬编码），以**最新代码实现**为基准逐条核对 `03-design.md` 及受影响的 `08-test-plan.md`/`09-release.md`/`DEPLOY-CONFIG.md`，把有出入处补齐/更正；评审意见回写设计文档末尾；未通过不得进入 `ready-release`（先修订文档再复评，最多 2 轮，未收敛上报用户决策）。
@@ -125,7 +136,7 @@ draft → clarifying → clarified → designing → reviewed → confirmed → 
 | 纯血 DDD 落地（强制 Repository 模式/聚合工厂等重型模式） | 内部项目收益不抵复杂度；设计层严格 DDD、实现层三层架构即可 | 2026-09 工作流设计确认 |
 | 角色 Agent 之间直接通信/共享对话 | 上下文不可控、责任链断裂；信息只经档案文件 + 父 Agent 中转 | 2026-09 用户要求 |
 | 起步阶段即写插件做强约束 | 流程未稳定时插件维护成本高；先 Markdown 跑稳，再把机械部分（状态机/层级扫描）抽插件 | 2026-09 讨论结论 |
-| 全自动无人值守模式（dsh-superagent 式） | 企业需求承接必须保留人工复审（reviewed→confirmed）与人工复验（cr-human→cr-confirmed）两道硬门禁 | 2026-11 对照 dsh 原型评估 |
+| 全自动无人值守模式（dsh-superagent 式） | 仍否决：方案必须人复审（reviewed→confirmed），测试完成与上线完成必须由外部信号触发（测试团队 / 用户本人），复盘归档须用户确认。2026-12 调整：CR 结论按业务现状自动确认（cr-human→cr-confirmed 不再内停），真实验证由测试团队承担 | 2026-11 对照 dsh 原型评估；2026-12 业务链路对齐 |
 | 需求范围原地膨胀（不走变更直接扩） | 范围扩大必须走 `/change`，授权与上下文分离 | 工作流固有设计 |
 | 设计文档保留过程结论（如「CHG-NN 改了什么」） | 设计稿正文只保留最终态，过程记录留在 CHANGES.md/04/06；目标代码与设计 1:1 还原 | 2026-10 用户要求 |
 | 需求状态跟随会话/内存 | 状态必须落在 `00-meta.md` 档案，可跨会话、跨执行器恢复 | 工作流固有设计 |

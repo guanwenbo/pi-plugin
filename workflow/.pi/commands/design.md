@@ -26,7 +26,7 @@ description: 方案设计：派发架构设计师产出 DDD 设计稿，并同�
 
 ## 执行流程
 
-1. 父 Agent 先更新 `00-meta.md`：`status: designing`，更新 `updated`。
+1. 父 Agent 先调 `state_advance {reqId, note:"进入设计"}`（自动推进到 designing；禁止手工改 status）。
 2. 探测仓库技术栈：依次查找 `package.json`、`go.mod`、`pom.xml`、`build.gradle`、`Cargo.toml`、`requirements.txt` 等，确定语言/框架/构建工具；探测不到时再向用户提问，不得擅自假设。
 3. 派发 Task 子代理，任务简报：
    - 角色：架构设计师

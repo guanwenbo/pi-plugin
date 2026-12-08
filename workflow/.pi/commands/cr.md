@@ -44,7 +44,7 @@ description: 架构师 Agent CR：分级审查改动、循环修复直至无 blo
 
 ### 第一阶段：Agent CR 循环
 
-1. 父 Agent 更新 `00-meta.md`：`status: cr-agent`，更新 `updated`。
+1. 父 Agent 调 `state_advance {reqId, note:"进入 CR"}`（自动推进到 cr-agent；禁止手工改 status）。
 2. 派发 Task 子代理，任务简报：
    - 角色：架构师CR
    - **模型：`custom/GPT-6-Sol-joybuilder`（首选，provider=oxygen-gpt）→ 回退 `custom/GPT-6-Astra-joybuilder`**（强制显式指定，禁止用默认模型；前置：oxygen-gpt 的 api_style 必须为 `responses`；回退时须在 06-cr-report.md 注明实际模型）
@@ -88,7 +88,7 @@ description: 架构师 Agent CR：分级审查改动、循环修复直至无 blo
    - **重点风险区**：建议人工重点核对的代码段及原因
    - **Agent 已确认项清单**：架构师CR 已逐条确认通过的检查项（人工可免检）
 9. 父 Agent 将 07-cr-handoff.md 呈现给用户，等待人工复验结论：
-   - **通过** → `status: cr-confirmed`，更新 `updated`
+   - **通过** → `state_advance {reqId, to:"cr-confirmed", note:"CR 通过"}`（CR 结论自动确认，状态变更日志留痕）
    - **打回** → 将打回原因记录到 `00-meta.md` 的 `metrics.人工打回原因`（追加，含日期），`metrics.返工次数` +1，`status` 回退为 `developing`；待开发修复后重新执行本命令（/cr）
 
 ## 产出与状态流转

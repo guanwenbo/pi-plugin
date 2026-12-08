@@ -23,12 +23,14 @@ fs.mkdirSync(path.join(TMP, "ws"), { recursive: true });
 const REQUIRED = {
   "req-new.md": ["req_init"],
   "req-clarify.md": ["state_check"],
-  "design.md": ["state_check", "design_lint", "dispatch_record"],
-  "review.md": ["design_lint", "trace_matrix"],
-  "dev.md": ["analyze", "verify_record", "dispatch_record"],
-  "cr.md": ["converge", "trace_matrix"],
-  "test-plan.md": ["trace_matrix", "verify_record"],
-  "retro.md": ["spec_merge", "rework_top"],
+  "design.md": ["state_check", "design_lint", "dispatch_record", "state_advance"],
+  "review.md": ["design_lint", "trace_matrix", "state_advance"],
+  "breakdown.md": ["state_advance"],
+  "dev.md": ["analyze", "verify_record", "dispatch_record", "state_advance"],
+  "cr.md": ["converge", "trace_matrix", "state_advance"],
+  "test-plan.md": ["trace_matrix", "verify_record", "state_advance"],
+  "pre-release.md": ["state_advance"],
+  "retro.md": ["spec_merge", "rework_top", "state_advance"],
   "req-derive.md": ["req_derive", "answer_return"],
 };
 

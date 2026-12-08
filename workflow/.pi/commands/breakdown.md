@@ -35,6 +35,6 @@ description: 任务拆解：派发计划工程师将设计稿拆为 WBS 任务�
 ## 产出与状态流转
 
 - 产出文件：`requirements/REQ-YYYYMMDD-<slug>/05-tasks.md`
-- 状态流转：修改 `00-meta.md` 的 `status: planned`，更新 `updated`。
+- 状态流转：`state_advance {reqId, to:"planned", note:"任务已拆解"}`（confirmed→planned 由自动链推进；禁止手工改 status）。
 - 更新 `SUMMARY.md`：追加「拆解阶段」摘要（≤5 行），含任务总数、总工时、里程碑。
 - 提示用户下一步执行 `/dev <需求编号>`。

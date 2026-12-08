@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "gwb.pi-workflow-gates",
   "name": "PI-Workflow Gates",
-  "version": "0.18.0",
-  "description": "pi-workflow 机械层门禁：建档与体量分级（req_init T0-T4）、状态机（state_check/state_transition 按级别裁剪）、EP-07 账本（metrics_record 含打回原因）、分层扫描（layer_scan）、变更编号（chg_next）、跨项目依赖与承接（registry_dep/registry_list/req_derive/answer_return）、一键接入（adopt_project）、文档机械检查（design_lint/trace_matrix）、验收证据（verify_record）、过程流水（log_append）、派发纪律（dispatch_record）、活规格（spec_merge）、一致性闸（analyze/converge/rework_top/resume_hint/pending_effects）、插件更新（check_update）。",
+  "version": "0.19.0",
+  "description": "pi-workflow 机械层门禁：建档与体量分级（req_init T0-T4）、状态机（state_check/state_transition 按级别裁剪）、节点完成后自动连推（state_advance：四处人工闸停——方案复审/测试完成/上线完成/复盘确认，T0/T1 宽门槛、T2-T4 要产物证据，停在 ready-release 时给上线配置待填项）、EP-07 账本（metrics_record 含打回原因）、分层扫描（layer_scan）、变更编号（chg_next）、跨项目依赖与承接（registry_dep/registry_list/req_derive/answer_return）、一键接入（adopt_project）、文档机械检查（design_lint/trace_matrix）、验收证据（verify_record）、过程流水（log_append）、派发纪律（dispatch_record）、活规格（spec_merge）、一致性闸（analyze/converge/rework_top/resume_hint/pending_effects）、插件更新（check_update）。",
   "main": "main.js",
   "safetyNotes": "读当前工作区全部源码（用于依赖扫描）与 requirements/、docs/ 目录；写仅限 requirements/ 目录（含 log/ 过程流水与 evidence.json）。插件加载时把斜杠命令模板写入用户级 ~/.pi/agent/prompts（只覆盖带 managed-by 标记的文件，绝不改用户自己的同名模板）。adopt_project / req_derive 会按显式目标路径写入另一个本地 git 仓库（同步命令与文档、投放承接简报），执行前会校验目标路径与接入状态。自更新：加载时与每 4 小时读取 pi-plugin 仓库 main 分支的 latest.json（按 id 取本插件条目，带 sha256 校验），发现新版本会下载对应 .piplug 并覆盖插件自身安装目录（仅当安装在 plugins/installed 下；开发态不自我覆盖），重启 App 或 Reload 后生效；可用插件设置 autoUpdate=false 关闭自动安装、autoUpdateCheck=false 关闭检查。网络：仅访问上述版本清单与 .piplug 下载地址，不采集、不上传任何数据。不删业务文件、不执行进程。",
   "contributes": {
@@ -83,6 +83,39 @@
           "required": [
             "reqId",
             "to"
+          ]
+        }
+      },
+      {
+        "name": "state_advance",
+        "description": "节点完成后自动连推：从当前状态沿本级别流转表向前推进，直到碰上「需要外部信号的闸」或产物缺口才停。人工闸只有四处——方案复审（reviewed→confirmed，等你确认方案）、测试完成（testing→ready-release，等测试团队）、上线完成（ready-release→released，等你本人上线后告知）、复盘确认（released→archived）。证据门槛按级别：T0/T1 只看邻接（加既有 require），T2-T4 每跳还要求产物齐全。回退与自环不自动走；多候选无法唯一判定时报 ambiguous。停在 ready-release 时顺带返回 09-release.md 发布 Checklist 未通过项（上线要配什么）。带 to 表示人工授意，可穿越人工闸并写进日志；dryRun 只算不写。禁止手工改 status。",
+        "risk": "medium",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "reqId": {
+              "type": "string",
+              "description": "需求编号 REQ-YYYYMMDD-<slug>"
+            },
+            "to": {
+              "type": "string",
+              "description": "人工授意目标状态：按最短路推进到它并停（可穿越人工闸）。不传则自动推进到下一个闸/缺口"
+            },
+            "note": {
+              "type": "string",
+              "description": "备注，写入状态变更日志（如「测试团队已反馈通过」「已上线」）"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "description": "只计算会推进到哪，不落盘"
+            },
+            "maxSteps": {
+              "type": "number",
+              "description": "单次最多推进几跳，缺省 12，上限 30"
+            }
+          },
+          "required": [
+            "reqId"
           ]
         }
       },

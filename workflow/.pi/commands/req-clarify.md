@@ -39,7 +39,7 @@ description: 需求澄清：派发需求分析师生成澄清问题清单，确�
 
 - 产出文件：`requirements/REQ-YYYYMMDD-<slug>/02-clarification.md`
 - 状态流转：
-  - 澄清进行中：修改 `00-meta.md` 的 `status: clarifying`，更新 `updated`
-  - 澄清完成（AC 定稿）：修改 `status: clarified`，更新 `updated`
+  - 澄清进行中：`state_advance {reqId, to:"clarifying", note:"澄清开始"}`（禁止手工改 status）
+  - 澄清完成（AC 定稿）：`state_advance {reqId, to:"clarified", note:"AC 定稿"}`（后续无人工闸的节点会被自动链接着推）
 - 更新 `SUMMARY.md`：追加「澄清阶段」摘要（≤5 行），含 AC 数量、关键边界结论、遗留待决策项。
 - 提示用户下一步执行 `/design <需求编号>`。

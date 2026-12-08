@@ -88,8 +88,9 @@ const ok = msg => { passed++; console.log("  ✔ " + msg); };
 
   const plugin = require("../main.js");
   await plugin.onLoad();
-  assert.strictEqual(Object.keys(TOOLS).length, 23, "应注册 23 个工具");
-  ok("插件加载：23 个工具全部注册");
+  assert.strictEqual(Object.keys(TOOLS).length, 24, "应注册 24 个工具");
+  assert.ok(TOOLS.state_advance, "state_advance 必须注册（自动推进入口）");
+  ok("插件加载：24 个工具全部注册");
 
 
   // 斜杠命令：插件加载即全局安装（用户级目录），不依赖任何仓库内文件

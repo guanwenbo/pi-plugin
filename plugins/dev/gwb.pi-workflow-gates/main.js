@@ -922,6 +922,250 @@ async function stateTransition(args) {
   return { ok: true, reqId, from, to, tier, updated: today(), ...(mirrored ? {} : { warnings: ["注册中心镜像失败，已入重试队列"] }) };
 }
 
+// ---------- state_advance：无人工介入的节点自动连推 ----------
+// 真实链路是：分析需求 → 出设计 → 改代码 → 自测 → 交测试团队（人）→ 本人上线（人）→ 复盘。
+// 所以自动链只在「需要外部信号」的地方停：方案复审、测试完成、上线完成、复盘确认。
+// 为什么不改 state_transition：单跳语义要留给「人工授意的精确落点」，
+// 连推是给父 Agent 在「一个节点干完了」时调一次，不该逼它每跳自己算下一步。
+
+// 主干顺序：判「回退」用。回退（cr-agent → developing 等）是判断类动作，自动链不碰。
+const SPINE = STATES.slice(0, 15);
+
+// 人工闸：自动链必须停，等外部信号后由人显式带 to 推进
+const HUMAN_GATES = {
+  reviewed: { confirmed: "方案人工复审：等用户确认方案与用例后才能拆解" },
+  testing: { "ready-release": "测试团队测试中：等用户告知「测试完成」后再推进" },
+  "ready-release": { released: "等你本人上线：告知「已上线」后再推进（插件不执行上线动作）" },
+  released: { archived: "复盘完成：等用户确认复盘结果后再归档" },
+};
+
+// 自动推进的机械证据：进入该状态前必须已存在的产物。
+// T2-T4 保守（证据不全就停在原地并报缺口），T0-T1 宽（只看邻接 + 既有 TIERS.require）。
+const ADVANCE_EVIDENCE = {
+  clarified: ["02-clarification.md"],
+  designing: ["02-clarification.md"],
+  reviewed: ["03-design.md", "08-test-plan.md"],
+  confirmed: ["03-design.md", "08-test-plan.md", "04-review.md"],
+  planned: ["05-tasks.md"],
+  developing: ["05-tasks.md"],
+  "cr-agent": ["06a-code-review.md"],
+  "cr-human": ["06-cr-report.md"],
+  "cr-confirmed": ["06-cr-report.md"],
+  testing: ["05-tasks.md", "08-test-plan.md"],
+  // ready-release 不要求 09-release.md：那清单正是进这个阶段后才整理的，反过来卡入场就倒因为果
+  "ready-release": [],
+  released: ["09-release.md"],
+  archived: ["SUMMARY.md", "11-retro.md"],
+};
+const LOOSE_EVIDENCE_TIERS = new Set(["T0", "T1"]);
+
+/** 只取「向前」的候选目标：排除自环、回退与旁路态。 */
+function forwardTargets(from, tier) {
+  const flow = TIERS[tier].flow || FLOW;
+  const base = SPINE.indexOf(from);
+  return (flow[from] || []).filter(t => {
+    if (SIDE_STATES.includes(t) || t === from) return false;
+    const idx = SPINE.indexOf(t);
+    return idx >= 0 && (base < 0 || idx > base);
+  });
+}
+
+/** 进入 to 前必须齐的产物：既有级别 require ∪ 自动推进证据表（T0/T1 只取前者）。 */
+function advanceEvidence(tier, to) {
+  const need = [...((TIERS[tier].require || {})[to] || [])];
+  if (!LOOSE_EVIDENCE_TIERS.has(tier)) need.push(...(ADVANCE_EVIDENCE[to] || []));
+  return [...new Set(need)];
+}
+
+async function missingEvidence(reqId, tier, to) {
+  const missing = [];
+  for (const f of advanceEvidence(tier, to)) {
+    if (!(await exists(`requirements/${reqId}/${f}`))) missing.push(f);
+  }
+  return missing;
+}
+
+/** 上线配置清单：解析 09-release.md 的「发布 Checklist」，列出还没通过的项。 */
+async function releaseChecklist(reqId) {
+  const file = `requirements/${reqId}/09-release.md`;
+  let doc;
+  try { doc = await pi.fs.readText(file); } catch {
+    return {
+      file, exists: false, pending: [],
+      hint: `缺 ${file}：先整理上线配置（配置项 / DB 迁移 / 回滚 SQL / 回滚方案 / 监控告警 / 灰度策略 / 依赖确认）`,
+    };
+  }
+  const pending = [];
+  for (const line of doc.split("\n")) {
+    const m = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*\|/);
+    if (!m) continue;
+    const item = m[1].trim();
+    const state = m[2].trim();
+    if (!item || /^-+$/.test(item) || item === "检查项") continue;
+    const filled = !!state && !/^<.*>$/.test(state); // <通过> 这类是模板占位，等于还没填
+    if (filled && /通过/.test(state) && !/不通过/.test(state)) continue;
+    if (filled && /不适用/.test(state)) continue;
+    pending.push(item);
+  }
+  return {
+    file, exists: true, pending,
+    hint: pending.length ? `上线配置待填：${pending.join("、")}` : "发布 Checklist 已全部通过",
+  };
+}
+
+/** 单跳：校验人工闸与证据后落盘；被拦则回 blocked（不写盘）。 */
+async function advanceHop(ctx, to, opts) {
+  const { reqId, tier, dryRun, note } = ctx;
+  const from = ctx.status;
+  const gate = (HUMAN_GATES[from] || {})[to];
+  const explicit = !!(opts && opts.explicit);
+  const missing = await missingEvidence(reqId, tier, to);
+  if (gate && !explicit) return { blocked: { at: from, reason: "human_gate", to, waitFor: gate, hint: gate } };
+  if (missing.length) {
+    return { blocked: { at: from, reason: "missing_evidence", to, missing, hint: `进入 ${to} 前缺产物：${missing.join("、")}` } };
+  }
+  const warnings = [];
+  const role = gate && explicit ? "人工授意" : "自动推进";
+  if (gate && explicit) warnings.push(`已按显式 to 穿越人工闸 ${from} → ${to}（${gate}）`);
+
+  let content = setFrontmatter(ctx.content, "status", to);
+  content = setFrontmatter(content, "updated", today());
+  content = appendStatusLog(content, from, to, [note, role].filter(Boolean).join("｜"));
+  if (!dryRun) {
+    await appendLog(reqId, role, `${from} → ${to}${note ? `｜${note}` : ""}`);
+    try { await registryMirrorStatus(reqId, to); }
+    catch (e) {
+      warnings.push("注册中心镜像失败，已入重试队列");
+      await enqueueEffect("registry_mirror", { reqId, status: to }, e.message).catch(() => {});
+    }
+    ctx.rev = await writeMetaChecked(reqId, content, ctx.rev);
+  }
+  ctx.content = content;
+  ctx.status = to;
+  return { ok: true, warnings };
+}
+
+/** to 在自动链上可达吗：只沿向前边做 BFS，返回逐步状态序列（不含起点）。 */
+function pathToTarget(from, target, tier) {
+  const queue = [[from]];
+  const seen = new Set([from]);
+  while (queue.length) {
+    const path = queue.shift();
+    const last = path[path.length - 1];
+    for (const nxt of forwardTargets(last, tier)) {
+      if (seen.has(nxt)) continue;
+      const next = [...path, nxt];
+      if (nxt === target) return next.slice(1);
+      seen.add(nxt);
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+async function stateAdvance(args) {
+  const { reqId, note, dryRun = false, maxSteps = 12 } = args || {};
+  const target = args && args.to ? String(args.to) : "";
+  if (!reqId) throw new Error("缺少必填参数：reqId");
+  if (target && !STATES.includes(target)) throw new Error(`非法状态：${target}（可选：${STATES.join(" / ")}）`);
+  if (target && SIDE_STATES.includes(target)) throw new Error(`自动推进不能进入 ${target}：请用 state_transition 并写明原因`);
+
+  const content = await readMeta(reqId);
+  const tier = tierOf(content);
+  const start = parseStatus(content);
+  const ctx = { reqId, tier, dryRun: !!dryRun, note, content, rev: fmRev(content), status: start };
+  const steps = [];
+  const warnings = [];
+  const base = { reqId, tier, from: start, steps, warnings, dryRun: !!dryRun };
+
+  if (SIDE_STATES.includes(start)) {
+    return {
+      ...base, ok: false, to: start,
+      stopped: { at: start, reason: "side_state", hint: `${start} 是旁路态，自动链不处理；解除后用 state_transition 回到主链` },
+    };
+  }
+  if (target === start) {
+    return { ...base, ok: true, to: start, stopped: { at: start, reason: "already_there", hint: `当前已是 ${start}` } };
+  }
+
+  let queue = [];
+  if (target) {
+    const path = pathToTarget(start, target, tier);
+    if (!path) {
+      return {
+        ...base, ok: false, to: start,
+        stopped: {
+          at: start, reason: "unreachable_target",
+          hint: `按 ${tier} 的流转表无法从 ${start} 到 ${target}；允许的下一跳：${forwardTargets(start, tier).join(" / ") || "无"}`,
+        },
+      };
+    }
+    queue = path;
+  }
+
+  const limit = target ? Math.max(queue.length, 1) : Math.max(1, Math.min(Number(maxSteps) || 12, 30));
+  let stopped = null;
+
+  for (let i = 0; i < limit; i += 1) {
+    let to;
+    if (target) {
+      to = queue.shift();
+    } else {
+      const cands = forwardTargets(ctx.status, tier);
+      if (!cands.length) {
+        const nx = NEXT_BY_STATUS[ctx.status];
+        stopped = { at: ctx.status, reason: "no_next", hint: nx ? `下一步：${nx.command}（${nx.why}）` : "状态机没有后继状态" };
+        break;
+      }
+      // 逐候选算阻塞原因：无阻塞且唯一的才走；多个都能走就报 ambiguous 不猜
+      const free = [];
+      let firstBlock = null;
+      for (const c of cands) {
+        const gate = (HUMAN_GATES[ctx.status] || {})[c];
+        if (gate) { if (!firstBlock) firstBlock = { at: ctx.status, reason: "human_gate", to: c, waitFor: gate, hint: gate }; continue; }
+        const missing = await missingEvidence(reqId, tier, c);
+        if (missing.length) {
+          if (!firstBlock) firstBlock = { at: ctx.status, reason: "missing_evidence", to: c, missing, hint: `进入 ${c} 前缺产物：${missing.join("、")}` };
+          continue;
+        }
+        free.push(c);
+      }
+      if (free.length > 1) {
+        stopped = { at: ctx.status, reason: "ambiguous", candidates: free, hint: `多个目标同时可推进（${free.join(" / ")}），自动链不猜：请带 to 指定` };
+        break;
+      }
+      if (!free.length) { stopped = firstBlock; break; }
+      to = free[0];
+    }
+
+    const from = ctx.status;
+    const hop = await advanceHop(ctx, to, { explicit: !!target });
+    if (hop.blocked) { stopped = hop.blocked; break; }
+    warnings.push(...(hop.warnings || []));
+    steps.push({ from, to, evidence: advanceEvidence(tier, to) });
+  }
+
+  if (!stopped && target) stopped = { at: ctx.status, reason: "reached_target", hint: `已推进到 ${target}` };
+  if (!stopped) stopped = { at: ctx.status, reason: "max_steps", hint: `已达单次上限 ${limit} 跳，再调一次可继续` };
+
+  // 停在下发上线清单的两处：ready-release（等上线）、released（已上线待复盘）
+  let release = null;
+  if (ctx.status === "ready-release" || stopped.to === "ready-release" || stopped.at === "ready-release") {
+    release = await releaseChecklist(reqId);
+  }
+
+  const fatal = ["side_state", "unreachable_target"];
+  return {
+    ...base,
+    ok: !fatal.includes(stopped.reason),
+    to: ctx.status,
+    steps,
+    warnings: [...new Set(warnings)],
+    stopped: { ...stopped, ...(stopped.reason === "human_gate" ? { awaitHuman: true } : {}) },
+    ...(release ? { releaseChecklist: release } : {}),
+  };
+}
+
 // ---------- layer_scan：分层与域间依赖物理扫描（Java） ----------
 
 const SKIP_DIRS = new Set([".git", "target", "node_modules", "dist", "build", ".idea", ".workflow-core"]);
@@ -1961,6 +2205,23 @@ const TOOLS = [
       required: ["reqId", "to"],
     },
     execute: stateTransition,
+  },
+  {
+    name: "state_advance",
+    description: "节点完成后自动连推：从当前状态沿本级别流转表向前推进，直到碰上「需要外部信号的闸」或产物缺口才停。人工闸只有四处——方案复审（reviewed→confirmed，等你确认方案）、测试完成（testing→ready-release，等测试团队）、上线完成（ready-release→released，等你本人上线后告知）、复盘确认（released→archived，等你确认复盘）。证据门槛按级别：T0/T1 只看邻接（加既有 require），T2-T4 每跳还要求产物齐全。回退与自环不自动走；多候选无法唯一判定时报 ambiguous 不猜。停在 ready-release 时顺带返回 09-release.md 的发布 Checklist 未通过项（上线要配什么）。带 to 表示人工授意，可穿越人工闸并写进日志；dryRun 只算不写。禁止手工改 status。",
+    risk: "medium",
+    schema: {
+      type: "object",
+      properties: {
+        reqId: { type: "string", description: "需求编号 REQ-YYYYMMDD-<slug>" },
+        to: { type: "string", description: "人工授意目标状态：按最短路推进到它并停（可穿越人工闸）。不传则自动推进到下一个闸/缺口" },
+        note: { type: "string", description: "备注，写入状态变更日志（如「测试团队已反馈通过」「已上线」）" },
+        dryRun: { type: "boolean", description: "只计算会推进到哪，不落盘" },
+        maxSteps: { type: "number", description: "单次最多推进几跳，缺省 12，上限 30" },
+      },
+      required: ["reqId"],
+    },
+    execute: stateAdvance,
   },
   {
     name: "metrics_record",

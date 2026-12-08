@@ -35,9 +35,9 @@ description: 变更管理：创建变更单、评估影响，审批后回流受�
    - **受影响阶段判定**：列出需回流的阶段（如 clarified → 需重跑 /design；developing → 需重跑 /dev 与 /cr）
    - **审批结论**：留空待用户填写（批准/拒绝 + 日期 + 备注）
 4. **架构师方案评审（门禁，EP-03）**：该变更节产出后、提交用户审批前，派发 Task 子代理做方案评审（角色 架构师CR=cr-architect，模型 `custom/gpt-6-sol`），评审意见**追加到该变更节的「架构师评审意见」小节**；简报须写明判定纪律（用户已决策事项不得判 blocker|major）；不通过先修订再复评（同一方案最多复评 2 轮，未收敛上报用户决策）。
-5. 父 Agent 更新 `00-meta.md`：`status: change-requested`，更新 `updated`，并将变更单全文呈现给用户审批。
+5. 父 Agent 调 `state_transition {reqId, to:"change-requested", note:"<变更原因>"}`，并将变更单全文呈现给用户审批。
 6. 用户审批后：
-  - **批准** → 在台账该变更节填写审批结论；父 Agent 按「受影响阶段判定」将 status 回退到对应阶段的状态（如回到 `clarified`/`designing`/`developing`），并明确提示用户下一步执行哪个命令（如「请执行 /design <需求编号>」）
+  - **批准** → 在台账该变更节填写审批结论；父 Agent 按「受影响阶段判定」用 `state_transition {reqId, to:"<对应阶段状态>", note:"变更批准回流"}` 回退（如回到 `clarified`/`designing`/`developing`），并明确提示用户下一步执行哪个命令（如「请执行 /design <需求编号>」）
   - **拒绝** → 在台账该变更节填写拒绝结论；status 恢复为变更前的原状态
 7. 变更引起的返工计入 `00-meta.md` 的 `metrics.返工次数`。
 8. **设计文档最终态同步**：变更实施（回流阶段重跑）完成后，派发架构设计师将 `03-design.md` 正文**直接更新为最终态**（与最终实现 1:1）；禁止在设计正文保留「CHG-NN 改了什么」式过程结论——变更过程只留在本台账，修订过程只留在 04-review.md / 06-cr-report.md。

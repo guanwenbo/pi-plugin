@@ -24,7 +24,7 @@ description: 开发实现：派发开发工程师按 WBS 逐项实现并更新�
 
 ## 执行流程
 
-1. 父 Agent 更新 `00-meta.md`：`status: developing`，更新 `updated`。
+1. 父 Agent 调 `state_advance {reqId, note:"开工开发"}`（自动推进到 developing；禁止手工改 status）。
 2. 按 `05-tasks.md` 的依赖顺序逐项派发 Task 子代理（同一批无依赖的任务可并行派发，但每个子代理独立上下文）：
    - 角色：开发工程师
    - **模型：`custom/DeepSeek-V4.1-Flash-A-joybuilder`**（oxygen-deepseek；强制显式指定，不得用默认模型）

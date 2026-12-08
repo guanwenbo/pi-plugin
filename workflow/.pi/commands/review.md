@@ -42,9 +42,9 @@ description: 设计评审：评审员审查设计稿+测试计划，Agent 评审
 3. `04-review.md` 评审纪要分为三节：**待决议项**（需用户拍板）、**已决议项**、**修改要求**（编号 RI-01、RI-02…，每条指明设计稿小节与修改内容）。
 4. 若存在「待决议项」，父 Agent 逐条与用户确认，结论回写 04-review.md。
 5. 若存在「修改要求」，回流给架构设计师修订（按 /design 的派发简报格式，额外附可读文件 04-review.md，要求修订 03-design.md 并在 04-review.md 中逐条标注修订结果）；修订后可再次派发评审员复审。
-6. 全部 Checklist 通过、待决议项清零、修改要求全部闭环后，Agent 评审通过，`status: reviewed`。
+6. 全部 Checklist 通过、待决议项清零、修改要求全部闭环后，Agent 调 `state_advance {reqId, to:"reviewed", note:"评审通过"}`。
 7. **人工复审门禁（硬性）**：父 Agent 将 `03-design.md` 与 `08-test-plan.md` 一并呈现给用户复审，明确提示重点看：三层映射、边界定义、分布式设计、边界/异常用例。等待用户结论：
-   - **复审通过** → `status: confirmed`，更新 `updated`
+   - **复审通过** → `state_advance {reqId, to:"confirmed", note:"人工复审通过"}`（显式 to = 人工授意，写进状态变更日志）
    - **打回** → 打回原因记入 `00-meta.md` 的 `metrics.人工打回原因`（追加，含日期），`metrics.返工次数` +1，`status` 回退 `designing`，修订后重新执行本命令
 
 ## 产出与状态流转
