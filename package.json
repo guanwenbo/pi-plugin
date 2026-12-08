@@ -7,7 +7,10 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "pack": "node scripts/pack.mjs",
-    "new": "node scripts/new.mjs"
+    "new": "node scripts/new.mjs",
+    "scaffold": "node scripts/build-scaffold.mjs",
+    "scaffold:check": "node scripts/build-scaffold.mjs --check",
+    "sync": "bash scripts/sync-install.sh"
   },
   "engines": {
     "node": ">=18"

@@ -1,3 +1,4 @@
+# 需求注册中心是本地状态，不进仓库
 requirements/.registry.json
-packages/pi-workflow-gates/scaffold.generated.js
-packages/*/dist/
+
+# 插件与打包产物的忽略规则在仓库根 .gitignore 里（插件现在位于 plugins/dev/）

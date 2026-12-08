@@ -131,7 +131,7 @@ change-requested：变更流程，审批通过后回流到对应阶段
 ## 七、文件地图
 
 ```
-.pi/commands/          13 个命令定义（宿主约定，必须在仓库根）
+.pi/commands/          16 个命令定义（接入业务仓时复制到该仓根，宿主约定）
 docs/
   WORKFLOW.md          本文档
   ORCHESTRATOR.md      父 Agent 总控协议（派发/摘要/门禁）
@@ -141,9 +141,9 @@ docs/
   EVOLUTION.md         流程优化提案记录
   roles/               12 个角色定义（含代码评审员 / 代码评审验证官）
   templates/           15 个阶段文档模板
-packages/
-  pi-workflow-gates/   机械层门禁插件（建档/状态机/账本），独立打包 .piplug
-  pi-code-review/      代码级评审判定插件（归一/diff过滤/指纹去重/门禁/报告，7 个 cr_* 工具）
+插件已迁到仓库的 plugins/dev/（不在本目录）：
+  gwb.pi-workflow-gates/   机械层门禁插件（建档/状态机/账本），打包 .piplug
+  gwb.pi-code-review/      代码级评审判定插件（归一/diff过滤/指纹去重/门禁/报告，7 个 cr_* 工具）
 assets/                要复制进被评审项目根的资产（复制后成为项目的 rules/ 与 scripts/review/）
   rules/                 severity.json 严重度映射、semgrep/ 自有红线
   scripts/review/        run-l1.sh：diff 落盘 + 11 个工具 + status.json

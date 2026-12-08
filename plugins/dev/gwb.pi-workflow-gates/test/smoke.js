@@ -6,7 +6,7 @@
  *   childRepo   目标仓（跨项目承接方）
  * 并按真实流程跑：adopt 两边 → 父需求建档 → derive → 目标仓接力建档 → 重跑验幂等。
  *
- * 运行：node packages/pi-workflow-gates/test/smoke.js
+ * 运行：node plugins/dev/gwb.pi-workflow-gates/test/smoke.js
  * 只写系统临时目录，不碰仓库文件。
  */
 

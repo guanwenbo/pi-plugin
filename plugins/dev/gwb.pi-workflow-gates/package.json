@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "commonjs",
+  "description": "开发用：让 test/ 下的脚本按 CJS 加载 main.js（仓库根 package.json 是 type: module）。scripts/pack.mjs 会跳过它；宿主内置 PluginPack 会把它打进 .piplug，但 type: commonjs 与 CJS 的 main.js 一致，不触发 ESM 解析。",
+  "scripts": {
+    "test": "node test/smoke.js && node test/lint.js && node test/contract.js && node test/packed-install.js && node test/update-check.js"
+  }
+}

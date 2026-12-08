@@ -55,7 +55,7 @@ node scripts/pack.mjs plugins/dev/local.guanwenbo.my-dev-tool   # 单个插件
 | 分类 | 放什么 | 插件 |
 | --- | --- | --- |
 | [`agent/`](./agent) | agent 工具、技能包 | — |
-| [`dev/`](./dev) | Git、构建、调试、代码检索 | — |
+| [`dev/`](./dev) | Git、构建、调试、代码检索 / 工作流插件 | [`gwb.pi-workflow-gates`](./dev/gwb.pi-workflow-gates) 0.18.0 · [`gwb.pi-code-review`](./dev/gwb.pi-code-review) 0.2.1 |
 | [`writing/`](./writing) | 稿件、PRD/TRD、Markdown | — |
 | [`productivity/`](./productivity) | 待办、剪贴板、快速记录 | — |
 | [`data/`](./data) | CSV/JSON/SQL、图表、报表 | — |

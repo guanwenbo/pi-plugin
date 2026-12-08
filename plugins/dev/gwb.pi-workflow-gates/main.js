@@ -253,6 +253,7 @@ const nodeOs = require("node:os");
 const nodeZlib = require("node:zlib");
 const nodeHttps = require("node:https");
 const checks = require("./checks.js"); // 文档级机械检查（design_lint / trace_matrix 等）
+const nodeCrypto = require("node:crypto"); // 只用于校验下载包的 sha256（新版清单里有）
 
 async function registryFile() {
   const dataPath = await pi.plugin.getDataPath();
@@ -391,7 +392,7 @@ async function registryDep(args) {
 // ---------- 内嵌脚手架：插件自带的 .pi/commands + docs + requirements/README ----------
 // 分发场景（.piplug 安装到别人机器）下，插件目录之外没有 pi-workflow 仓库，
 // 文件系统探测必然失败；scaffold.generated.js 把脚手架随包带走，装到任何路径都能接入新仓。
-// 它是构建产物（scripts/build-scaffold.js），开发态可能不存在——不存在就回退读仓库目录。
+// 它是构建产物（node scripts/build-scaffold.mjs，源在仓库的 workflow/），开发态可能不存在——不存在就回退读仓库目录。
 
 let embeddedScaffoldCache = null;
 
@@ -441,7 +442,7 @@ async function adoptProject(args) {
     throw new Error(
       "找不到工作流源资产（.pi/commands + docs/templates）：" +
         "请用 sourceRoot 指定 pi-workflow 仓库根，或设置 PI_WORKFLOW_HOME；" +
-        "若是自行打的分发包，请先执行 node scripts/build-scaffold.js 再打包"
+        "若是自行打的分发包，请先执行 node scripts/build-scaffold.mjs 再打包"
     );
   }
   const checks = [];
@@ -537,7 +538,8 @@ function resolveScaffoldRoot(explicit, projectPath) {
   if (explicit) candidates.push(nodePath.resolve(explicit));
   if (process.env.PI_WORKFLOW_HOME) candidates.push(nodePath.resolve(process.env.PI_WORKFLOW_HOME));
   candidates.push(nodePath.join(__dirname, "assets", "scaffold")); // 安装态：随插件包内嵌
-  candidates.push(nodePath.resolve(__dirname, "..", "..")); // 开发态：仓库根
+  candidates.push(nodePath.resolve(__dirname, "..", "..", "..", "workflow")); // 开发态：本仓库的 workflow/（plugins/dev/<id>/ → 仓根）
+  candidates.push(nodePath.resolve(__dirname, "..", "..")); // 兜底：旧布局（插件直挂仓根下）
   if (projectPath) candidates.push(projectPath); // 兜底：目标仓本身即源资产
   for (const c of candidates) {
     const hasCmds = nodeFs.existsSync(nodePath.join(c, ".pi", "commands", "req-new.md"));
@@ -795,7 +797,7 @@ async function reqInit(args) {
     if (hit) return hit;
     throw new Error(
       `找不到模板 ${name}：工作区既无 docs/templates，插件内嵌脚手架也不可用` +
-      `（开发态请先执行 node scripts/build-scaffold.js；已安装版请重装插件）`
+      `（开发态请先执行 node scripts/build-scaffold.mjs；已安装版请重装插件）`
     );
   };
   const [metaTpl, intakeTpl, summaryTpl] = await Promise.all([
@@ -1502,14 +1504,14 @@ async function installGlobalCommandTemplates() {
 // 清单随仓库发布：raw.githubusercontent 可读、不需要 token；发版脚本每次重写它。
 // 全插件唯一的外网访问就是这几条 GET，可用插件设置 autoUpdateCheck=false 关闭。
 
-// 版本清单来源：raw.githubusercontent 按 URL 缓存（同一 ref 的旧内容可能滞留几分钟），
+// 版本清单来源：raw.githubusercontent 是按 URL 缓存的（同一 ref 的旧内容可能滞留几分钟），
 // 且分支名不一定是 main，所以按顺序探测多个来源，取「成功且版本最高」的那一份。
+// 清单在 pi-plugin 仓库根（scripts/release.mjs 维护），一个文件里有全部插件。
 const UPDATE_URLS = process.env.PI_WORKFLOW_UPDATE_URL
   ? [process.env.PI_WORKFLOW_UPDATE_URL]
   : [
-      "https://github.com/guanwenbo/pi-workflow/releases/latest/download/latest.json", // 权威：随最新 Release 走
-      "https://raw.githubusercontent.com/guanwenbo/pi-workflow/master/packages/pi-workflow-gates/latest.json",
-      "https://raw.githubusercontent.com/guanwenbo/pi-workflow/main/packages/pi-workflow-gates/latest.json",
+      "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/latest.json",
+      "https://raw.githubusercontent.com/guanwenbo/pi-plugin/master/latest.json",
     ];
 // 节流 30 分钟：一天只在启动时查一次太钝——发版后要等一天才提示，用户会以为坏了。
 const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -1599,14 +1601,35 @@ function fetchRaw(url, timeoutMs) {
   });
 }
 
+/**
+ * 清单有两种形状，都要认：
+ *   新版（pi-plugin 多插件仓库）：{ schemaVersion, plugins: { "<id>": { version, url, sha256, size, notes } } }
+ *   旧版（pi-workflow 单插件仓库）：{ version, tag, downloadUrl, notes: [] }
+ * 归一成同一模型，下游逻辑不用分叉。
+ */
+function normalizeManifest(doc, id) {
+  if (!doc || typeof doc !== "object") return null;
+  const entry = doc.plugins && typeof doc.plugins === "object" ? doc.plugins[id] : null;
+  const src = entry || doc;
+  if (!src || !src.version) return null;
+  return {
+    version: String(src.version),
+    tag: src.tag || `v${src.version}`,
+    downloadUrl: src.downloadUrl || src.url || "",
+    notes: Array.isArray(src.notes) ? src.notes : src.notes ? [String(src.notes)] : [],
+    sha256: typeof src.sha256 === "string" ? src.sha256.toLowerCase() : "",
+    size: Number(src.size) || 0,
+  };
+}
+
 /** 多源探测：全部失败才抛错；多份成功取版本最高（避开 CDN 旧缓存） */
 async function fetchBestManifest(urls) {
   const errors = [];
   let best = null;
   for (const url of urls) {
     try {
-      const info = await fetchJson(url, 8000);
-      if (!info || !info.version) throw new Error("清单缺少 version 字段");
+      const info = normalizeManifest(await fetchJson(url, 8000), PLUGIN_ID);
+      if (!info) throw new Error("清单里没有本插件条目，或缺少 version 字段");
       if (!best || isNewerVersion(info.version, best.info.version)) best = { info, url };
     } catch (e) {
       errors.push(`${url} → ${e.message}`);
@@ -1674,10 +1697,17 @@ function isInstalledLayout(dir) {
  * 只能把自己落盘，再由宿主重新加载。所以必须「写坏也能自查」——
  * 先校验包身份与版本，写完再读回 manifest 比对，不一致就报错让用户重装。
  */
-async function applyUpdate(pkgBuf, latest, targetDir) {
+async function applyUpdate(pkgBuf, latest, targetDir, expected) {
   const dir = targetDir || SELF_UPDATE_DIR || __dirname;
   if (!SELF_UPDATE_DIR && !isInstalledLayout(dir)) {
     return { ok: false, skipped: "dev", reason: `当前不是正式安装目录（${dir}），开发态请用 scripts/sync-install.sh` };
+  }
+  // 新版清单带 sha256：先验包再落盘，避免半截包/被顶替的包把自己写坏
+  if (expected && expected.sha256) {
+    const actual = nodeCrypto.createHash("sha256").update(pkgBuf).digest("hex");
+    if (actual !== expected.sha256) {
+      throw new Error(`安装包 sha256 校验失败（清单 ${expected.sha256.slice(0, 12)}…，实际 ${actual.slice(0, 12)}…）`);
+    }
   }
   const map = new Map();
   for (const e of extractZip(pkgBuf)) {
@@ -1747,7 +1777,7 @@ async function autoApplyUpdate(r) {
   }
   try {
     const buf = await fetchRaw(r.downloadUrl, 60000);
-    const res = await applyUpdate(buf, r.latest);
+    const res = await applyUpdate(buf, r.latest, "", r);
     writeUpdateState({ ...prev, applied: res, appliedAt: new Date().toISOString(), notifiedFor: r.latest });
     return res;
   } catch (e) {
@@ -1769,7 +1799,7 @@ async function checkUpdate(args) {
   if (!force && prev && prev.checkedAt && !prev.error) {
     const age = Date.now() - Date.parse(prev.checkedAt);
     if (Number.isFinite(age) && age < UPDATE_CHECK_INTERVAL_MS) {
-      return { ok: true, cached: true, current, latest: prev.latest, upToDate: prev.upToDate, downloadUrl: prev.downloadUrl || "", tag: prev.tag || "", notes: prev.notes || [], checkedAt: prev.checkedAt, source: prev.source || "" };
+      return { ok: true, cached: true, current, latest: prev.latest, upToDate: prev.upToDate, downloadUrl: prev.downloadUrl || "", tag: prev.tag || "", notes: prev.notes || [], sha256: prev.sha256 || "", checkedAt: prev.checkedAt, source: prev.source || "" };
     }
   }
 
@@ -1783,7 +1813,9 @@ async function checkUpdate(args) {
       current, latest, upToDate,
       tag: info.tag || `v${latest}`,
       downloadUrl: info.downloadUrl || "",
-      notes: Array.isArray(info.notes) ? info.notes : [],
+      notes: info.notes || [],
+      sha256: info.sha256 || "",
+      size: info.size || 0,
       source: picked.url,
       error: null,
     };
@@ -2043,7 +2075,7 @@ const TOOLS = [
   },
   {
     name: "check_update",
-    description: "检查插件版本：读取版本清单（Release 的 latest.json，多源探测）与本机 manifest 比对，返回 current/latest/upToDate/downloadUrl/notes。插件加载时及每 4 小时会自动检查，并在发现新版时自动下载 .piplug 就地覆盖安装目录（重启 App 或 Plugins 页 Reload 后生效，因为宿主未给插件 install/reload API）。apply=true 立即执行一次自动更新；download=true 只把包下到 ~/Downloads；force 忽略 24h 缓存。离线时返回 ok=false 且不影响本地功能。",
+    description: "检查插件版本：读取 pi-plugin 仓库 main 分支的 latest.json（多源探测，兼容旧的 Release 清单格式）与本机 manifest 比对，返回 current/latest/upToDate/downloadUrl/notes。插件加载时及每 4 小时会自动检查，并在发现新版时自动下载 .piplug（带 sha256 校验）就地覆盖安装目录（重启 App 或 Plugins 页 Reload 后生效，因为宿主未给插件 install/reload API）。apply=true 立即执行一次自动更新；download=true 只把包下到 ~/Downloads；force 忽略 24h 缓存。离线时返回 ok=false 且不影响本地功能。",
     risk: "low",
     schema: {
       type: "object",

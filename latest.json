@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T14:35:12.443Z",
+  "generatedAt": "2026-12-08T02:59:39.098Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -43,6 +43,20 @@
       "sha256": "c73f705180173c5ca42b099b122018a5a7582ccb4b272148f55ad8c8603d8c28",
       "size": 149355,
       "notes": "0.1.11 修复实时委派看不到简报/步骤：实时条目与落盘账本用了两套 key（live:/d:），board.detail 永远查不到；现在合并时沿用账本 key，查不到再按 delegationId 兜底。真会话验证：170 步 + 简报 4002 字符都能出来"
+    },
+    "gwb.pi-workflow-gates": {
+      "version": "0.18.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/gwb.pi-workflow-gates-0.18.0.piplug",
+      "sha256": "ca2923cad50433b962bd0a811708857dd6245fbb99645567055677e2d48e3a6c",
+      "size": 363656,
+      "notes": "0.18.0：插件迁入 pi-plugin 仓库发布；自更新通道改为本仓 latest.json（按 id 取条目、sha256 校验），id 与全部工具不变；工作流资产在 workflow/，打包前自动内嵌"
+    },
+    "gwb.pi-code-review": {
+      "version": "0.2.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/gwb.pi-code-review-0.2.1.piplug",
+      "sha256": "51cb919af66c8eb3e3da8a943463cac0d218791428733c4344ac4174cf93e432",
+      "size": 62562,
+      "notes": "0.18.0：插件迁入 pi-plugin 仓库发布；自更新通道改为本仓 latest.json（按 id 取条目、sha256 校验），id 与全部工具不变；工作流资产在 workflow/，打包前自动内嵌"
     }
   }
 }

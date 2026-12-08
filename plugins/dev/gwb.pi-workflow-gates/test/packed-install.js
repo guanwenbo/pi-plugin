@@ -2,11 +2,11 @@
 /**
  * 分发包验收：模拟「别人安装 .piplug」的场景。
  *
- * 关键差异：安装目录之外没有 pi-workflow 仓库，文件系统探测（__dirname/../..）必然失败，
+ * 关键差异：安装目录之外没有本仓库，文件系统探测（__dirname/../../..）必然失败，
  * 只能靠包内 scaffold.generated.js。本测试把插件的**分发内容**复制到临时目录，
  * 在那里加载、安装斜杠命令、并接入一个空的 git 仓——验证这条路径真的能用。
  *
- * 运行：node packages/pi-workflow-gates/test/packed-install.js
+ * 运行：node plugins/dev/gwb.pi-workflow-gates/test/packed-install.js
  */
 
 const fs = require("node:fs");
@@ -15,7 +15,7 @@ const path = require("node:path");
 const assert = require("node:assert");
 
 const PKG = path.resolve(__dirname, "..");
-const ROOT = path.resolve(PKG, "..", ".."); // 仓库根（用于逐字比对源文件）
+const ROOT = path.resolve(PKG, "..", "..", ".."); // 仓库根（用于逐字比对源文件）
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "piw-packed-"));
 const PLUGIN_DIR = path.join(TMP, "installed", "gwb.pi-workflow-gates");
 const HOME = path.join(TMP, "home");
@@ -100,7 +100,7 @@ global.pi = {
   ok("空仓接入成功：15 命令 + 33 文档 + 模板 + README + .gitignore");
 
   const c1 = fs.readFileSync(path.join(TARGET, ".pi", "commands", "req-new.md"), "utf8");
-  const c2 = fs.readFileSync(path.join(ROOT, ".pi", "commands", "req-new.md"), "utf8");
+  const c2 = fs.readFileSync(path.join(ROOT, "workflow", ".pi", "commands", "req-new.md"), "utf8");
   assert.strictEqual(c1, c2, "内嵌命令必须与仓库原文逐字一致");
   ok("内嵌内容与仓库源文件逐字一致（无漂移）");
 

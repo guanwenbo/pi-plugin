@@ -11,9 +11,9 @@ pi-workflow 的**代码级评审判定层插件**。把「轮次开档 / 工具�
 | 写范围受限 | 只允许写 `requirements/**` | 报告、issues、基线、豁免台账都落在需求档案内；项目根 `SEMANTICS.md` 由父 Agent 回写 |
 
 
-> 资产来源：本仓库的 `assets/rules/`、`assets/scripts/review/` 需先复制进被评审项目根（复制后即 `rules/`、`scripts/review/`，见 `assets/README.md`）。下文出现的 `scripts/review/run-l1.sh` 与 `rules/severity.json` 都是**被评审项目内**的路径，不是插件目录内的路径。
+> 资产来源：本仓库 `workflow/assets/rules/`、`workflow/assets/scripts/review/` 需先复制进被评审项目根（复制后即 `rules/`、`scripts/review/`，见 `workflow/assets/README.md`）。下文出现的 `scripts/review/run-l1.sh` 与 `rules/severity.json` 都是**被评审项目内**的路径，不是插件目录内的路径。
 因此：**插件不执行进程、不访问网络、不改源码、不删文件。**
-L1 的"怎么拿到产物"由 [`assets/scripts/review/run-l1.sh`](../../assets/scripts/review/run-l1.sh) 负责（复制进被评审项目根后即 `scripts/review/run-l1.sh`），它现在会：
+L1 的"怎么拿到产物"由 [`workflow/assets/scripts/review/run-l1.sh`](../../../workflow/assets/scripts/review/run-l1.sh) 负责（复制进被评审项目根后即 `scripts/review/run-l1.sh`），它现在会：
 
 - **零配置**先跑 `git diff`、`mvn dependency:tree`（maven 内置 → jar 冲突）、`dependency:analyze`、semgrep、gitleaks
 - 需要插件时**临时注入** `cr-review` profile 到**所有模块** pom（checkstyle/pmd/spotbugs/ArchUnit），跑完回滚并逐模块校验 sha256；可 `--no-inject` 关闭、`--verify-inject` 只验注入链路
@@ -75,8 +75,9 @@ requirements/<reqId>/
 
 ## 安装
 
-- 开发模式：在 pi-workflow 工作区内打开本目录即热加载
-- 其他项目：复制到 `~/.pi-desktop/plugins/installed/gwb.pi-code-review/` 并在 `registry.json` 注册，或用 PluginPack 打包安装
+- 开发模式：Plugins 页面 → **Load development plugin** → 指向 `plugins/dev/gwb.pi-code-review`，保存即热加载
+- 本机安装副本：在仓库根执行 `bash scripts/sync-install.sh`（两个工作流插件一起同步）
+- 正式安装：`node scripts/pack.mjs plugins/dev/gwb.pi-code-review` 后装 `dist/` 里的 `.piplug`，或用 `releases/` 里已发布的包
 
 ## 未做（明确的边界）
 

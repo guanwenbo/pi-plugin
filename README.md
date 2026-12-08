@@ -1,6 +1,6 @@
 # pi-plugin
 
-我自己的 PI-Desktop agent 插件仓库。里面只有三样东西：**模板**、**校验/打包脚本**、以及后续往 `plugins/` 里放的自有插件。
+我自己的 PI-Desktop agent 插件仓库：**模板**、**校验/打包/发版脚本**、`plugins/` 里的自有插件，以及从 `pi-workflow` 并入的**工作流资产**（`workflow/`，门禁插件用的命令与文档都在里面）。
 
 ## 目录结构
 
@@ -8,11 +8,14 @@
 .
 ├── templates/          三套最小可运行模板（agent 工具 / 工作面板 / 技能包）
 ├── plugins/            我的自有插件，按分类分目录：<分类>/<插件 id>/
+├── workflow/           工作流资产（原 pi-workflow 仓库并入）：.pi/commands、docs、assets、requirements
 ├── scripts/
 │   ├── check.mjs       manifest 与打包约束预检（零依赖）
 │   ├── pack.mjs        打 store-only .piplug（零依赖，产物自检）
 │   ├── release.mjs     发版：产物进 releases/ 并重写 latest.json（自更新通道）
-│   └── new.mjs         从模板复制出一个新插件
+│   ├── new.mjs         从模板复制出一个新插件
+│   ├── build-scaffold.mjs  把 workflow/ 压成插件内嵌脚手架（.piplug 自包含的关键）
+│   └── sync-install.sh     开发态：同步两个工作流插件到本机安装目录
 ├── releases/           自更新用的 .piplug（进仓库）
 ├── latest.json         更新清单（进仓库）
 ├── package.json        只有 scripts 别名，没有任何依赖
@@ -41,8 +44,10 @@ node scripts/pack.mjs plugins/writing/local.guanwenbo.my-panel
 | `node scripts/check.mjs <目录>...` | 只检查指定目录；有 error 时退出码 1 |
 | `node scripts/pack.mjs <目录> [--out <目录>]` | 先校验再打包，产物默认进 `dist/` |
 | `node scripts/new.mjs <模板名> <分类>/<插件 id> [--name <名字>]` | 复制模板到 `plugins/<分类>/<插件 id>`，不给分类落 `misc/` |
+| `node scripts/build-scaffold.mjs [--check]` | 把 `workflow/` 压成 `plugins/dev/gwb.pi-workflow-gates/scaffold.generated.js`；`--check` 只校验是否过期 |
+| `bash scripts/sync-install.sh` | 开发态：重建脚手架后把两个工作流插件同步到 `~/.pi-desktop/plugins/installed/` |
 
-也有 npm 别名：`npm run check` / `npm run pack` / `npm run new`。
+也有 npm 别名：`npm run check` / `npm run pack` / `npm run new` / `npm run scaffold` / `npm run sync`。
 
 ## 装进 PI-Desktop
 
@@ -59,6 +64,7 @@ node scripts/pack.mjs plugins/writing/local.guanwenbo.my-panel
 - `version`：semver，产物文件名就是 `<id>-<version>.piplug`
 - 目录名与 `id` 一致，插件放在 `plugins/<分类>/<id>/`
 - 每个插件目录内必须自带 `manifest.json`，入口是 `main`
+- **例外：两个工作流插件保持 `gwb.*` 前缀**（`gwb.pi-workflow-gates`、`gwb.pi-code-review`，随 `pi-workflow` 并入）。改 id 对宿主等于换了个新插件——已装用户的安装目录、`registry.json`、`~/.pi/agent/prompts` 里的 `managed-by` 标记全对不上，所以不改名；`check.mjs` 会对它们给一条命名 warning，属预期。
 
 ### 打 tag 的约定
 
@@ -106,6 +112,9 @@ git tag -a archify-v0.2.0 -m "..." && git push origin archify-v0.2.0
 `releases/` 下的包必须进仓库（`.gitignore` 里对 `!releases/*.piplug` 开了例外）；`releases/` 每个插件只保留当前版本，历史版本靠 git 历史。
 
 **首次安装仍然要手动一次**：旧版本没有内置 updater，无法自我升级——用插件页装 `releases/*.piplug`，之后就都能靠命令自更新了。
+
+两个工作流插件也走这条通道，但实现不同：`gwb.pi-workflow-gates` 在插件里自带一套「读清单 → 校验 sha256 → 解包 → 覆盖自身 → 同步 `registry.json` 版本号」的自更新（不依赖 `updater.js`，装成 `local.*` 后也不用改）；`gwb.pi-code-review` 没有自更新代码，升级靠重装 `releases/` 里的新包。
+工作流本身（命令、角色、模板、怎么发版）见 [`workflow/README.md`](./workflow/README.md)。
 
 ## 硬性约束
 
@@ -167,8 +176,12 @@ installer 会直接拒的：
 | `agent/` | [Ponytail 懒人资深工程师](./plugins/agent/local.guanwenbo.ponytail) | `local.guanwenbo.ponytail` | 1.0.0 |
 | `agent/` | [Captcha Kit 验证码助手](./plugins/agent/local.guanwenbo.captcha-kit) | `local.guanwenbo.captcha-kit` | 0.1.0 |
 | `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.11 |
+| `dev/` | [PI-Workflow Gates 门禁](./plugins/dev/gwb.pi-workflow-gates) | `gwb.pi-workflow-gates` | 0.18.0 |
+| `dev/` | [PI-Workflow Code Review](./plugins/dev/gwb.pi-code-review) | `gwb.pi-code-review` | 0.2.1 |
 
 可用的分类：`agent/` `dev/` `writing/` `productivity/` `data/` `diagram/` `system/` `misc/`，各自的边界写在对应目录的 `README.md` 里。
+
+> 两个 `gwb.*` 插件来自原 [pi-workflow](https://github.com/guanwenbo/pi-workflow) 仓库，已连工作流资产一起并入本仓库（原仓库归档）；提交历史由 `git subtree` 保留。
 
 ## 参考
 

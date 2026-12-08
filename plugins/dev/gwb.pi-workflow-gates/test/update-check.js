@@ -5,13 +5,14 @@
  * 用 file:// 作为版本清单来源（生产是 raw.githubusercontent 上的 latest.json），
  * 这样测试不依赖网络、不受 api.github.com 403 影响。
  *
- * 运行：node packages/pi-workflow-gates/test/update-check.js
+ * 运行：node plugins/dev/gwb.pi-workflow-gates/test/update-check.js
  */
 
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert");
+const crypto = require("node:crypto"); // 造新版清单里的 sha256
 
 const PKG = path.resolve(__dirname, "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "piw-update-"));
@@ -222,6 +223,38 @@ const ok = msg => { passed++; console.log("  ✔ " + msg); };
   assert.match(evil.applied.error, /非法路径/);
   assert.ok(!fs.existsSync(path.join(TMP, "evil.txt")), "不得写出目标目录之外");
   ok("安全：拒绝 .. 路径穿越，不写到目录外");
+
+  // ---------- 新版清单形状（pi-plugin 多插件仓库）：plugins.<id> ----------
+  console.log("\n[自更新] 兼容 pi-plugin 的 latest.json 形状");
+  const shapedPkg = path.join(TMP, "shaped.piplug");
+  writePkg(shapedPkg, { "manifest.json": pkgManifest("1.4.0", "gwb.pi-workflow-gates"), "main.js": "// shaped\nmodule.exports = {};\n" });
+  const shapedBytes = fs.readFileSync(shapedPkg);
+  const shapedSha = crypto.createHash("sha256").update(shapedBytes).digest("hex");
+  const shapedLatest = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    plugins: {
+      "gwb.pi-workflow-gates": { version: "1.4.0", url: `file://${shapedPkg}`, sha256: shapedSha, size: shapedBytes.length, notes: "多插件清单里的说明" },
+      "local.guanwenbo.other": { version: "9.9.9", url: "file:///nope.piplug" },
+    },
+  };
+  fs.writeFileSync(LATEST, JSON.stringify(shapedLatest));
+  const shaped = await TOOLS.check_update.execute({ force: true, apply: true });
+  assert.strictEqual(shaped.latest, "1.4.0", "应按 id 取本插件条目，不能取到别的插件");
+  assert.deepStrictEqual(shaped.notes, ["多插件清单里的说明"], "notes 字符串应归一成数组");
+  assert.ok(shaped.applied && shaped.applied.ok, `应安装成功：${JSON.stringify(shaped.applied)}`);
+  ok("新版清单（plugins.<id>）：按 id 取条目、sha256 校验通过后安装");
+
+  // sha256 不符：必须先拒装（包被替换 / 半截下载）
+  writePkg(shapedPkg, { "manifest.json": pkgManifest("1.5.0", "gwb.pi-workflow-gates"), "main.js": "// tampered\n" });
+  fs.writeFileSync(LATEST, JSON.stringify({
+    ...shapedLatest,
+    plugins: { "gwb.pi-workflow-gates": { ...shapedLatest.plugins["gwb.pi-workflow-gates"], version: "1.5.0" } },
+  }));
+  const tampered = await TOOLS.check_update.execute({ force: true, apply: true });
+  assert.strictEqual(tampered.applied.ok, false);
+  assert.match(tampered.applied.error, /sha256/);
+  ok("sha256 与清单不符时拒绝安装");
 
   // 关闭自动安装：autoUpdate=false 时只提示不动手
   writeLatest({ version: "1.3.0", tag: "v1.3.0", downloadUrl: "" });

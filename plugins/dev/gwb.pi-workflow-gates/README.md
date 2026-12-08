@@ -22,7 +22,7 @@ pi-workflow 的**机械层门禁插件**：把「建档 / 状态机 / 账本」�
 
 - 读：`requirements/**`、`docs/**`
 - 写：仅 `requirements/**`（跨仓操作 `adopt_project` / `req_derive` 按显式目标路径走原生 fs，见 manifest safetyNotes）
-- 不访问网络，不删文件，不改业务代码
+- 网络：仅更新检查（读 `latest.json` + 下载 `.piplug`），不采集、不上传；不删文件，不改业务代码
 
 ## 与命令的关系
 
@@ -33,9 +33,15 @@ pi-workflow 的**机械层门禁插件**：把「建档 / 状态机 / 账本」�
 | 场景 | 做法 |
 | --- | --- |
 | 使用者（拿到 `.piplug`） | Plugins 页面 → **Install package** → 选包 → 启用 → 重启窗口或重载插件。斜杠命令自动写入 `~/.pi/agent/prompts`，无需任何手工步骤 |
-| 维护者（本仓库内开发） | Plugins 页面 → **Load development plugin** → 指向 `packages/pi-workflow-gates`，保存即热加载 |
-| 本机安装副本 | `bash scripts/sync-install.sh`（会先重建内嵌脚手架再同步） |
+| 维护者（本仓库内开发） | Plugins 页面 → **Load development plugin** → 指向 `plugins/dev/gwb.pi-workflow-gates`，保存即热加载 |
+| 本机安装副本 | 在仓库根执行 `bash scripts/sync-install.sh`（会先重建内嵌脚手架，再同步两个工作流插件） |
 
-**自包含说明**：插件把工作流脚手架（`.pi/commands` + `docs/` + `requirements/README.md`）压进 `scaffold.generated.js` 随包分发。
-因此安装后即使用户机器上没有 pi-workflow 仓库，`adopt_project` 也能接入新仓、`/` 菜单也能出命令。
-它是构建产物（已 gitignore），改了命令或文档后必须 `node scripts/build-scaffold.js` 重建，否则分发包是旧内容（`--check` 可校验）。
+**自包含说明**：插件把工作流脚手架（`.pi/commands` + `docs/` + `requirements/README.md`）压进 `scaffold.generated.js` 随包分发，源是本仓库的 `workflow/`。
+因此安装后即使用户机器上没有本仓库，`adopt_project` 也能接入新仓、`/` 菜单也能出命令。
+它是构建产物（随源码提交），改了 `workflow/` 里的命令或文档后必须 `node scripts/build-scaffold.mjs` 重建，否则分发包是旧内容（`--check` 可校验）。
+
+## 更新通道
+
+自更新读本仓库（`pi-plugin`）main 分支的 `latest.json`：按 id 取 `plugins["gwb.pi-workflow-gates"]` 条目，
+`url` 指向 `releases/<id>-<version>.piplug`，落盘前先校验 `sha256`。旧的 Release 清单格式（`{version, tag, downloadUrl}`）仍然能读，
+所以从 pi-workflow 时代装上的版本也能跑这套逻辑。发版步骤见仓库根 `README.md`。

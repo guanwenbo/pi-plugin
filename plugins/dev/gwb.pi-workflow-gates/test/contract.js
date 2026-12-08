@@ -5,15 +5,15 @@
  * 为什么：2026-11 出过「工具都做完了，但 8 个命令模板一个都没调用」——工具数断言全绿，
  * 实际门禁不生效。这里把「命令必须引用什么工具 / 不得出现什么词」变成机检。
  *
- * 运行：node packages/pi-workflow-gates/test/contract.js
+ * 运行：node plugins/dev/gwb.pi-workflow-gates/test/contract.js
  */
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert");
 
-const ROOT = path.resolve(__dirname, "../../..");
-const CMD_DIR = path.join(ROOT, ".pi/commands");
+const ROOT = path.resolve(__dirname, "../../../.."); // 仓库根（插件在 plugins/dev/<id>/）
+const CMD_DIR = path.join(ROOT, "workflow", ".pi", "commands");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "piw-contract-"));
 process.env.HOME = path.join(TMP, "home");
 fs.mkdirSync(path.join(process.env.HOME, ".pi", "agent", "prompts"), { recursive: true });

@@ -2,7 +2,7 @@
 /**
  * design_lint / trace_matrix 回归测试。
  * 造一份「典型坏文档」，断言每条判据都能报出来、且解析不串行。
- * 运行：node packages/pi-workflow-gates/test/lint.js
+ * 运行：node plugins/dev/gwb.pi-workflow-gates/test/lint.js
  */
 const fs = require("node:fs");
 const os = require("node:os");
