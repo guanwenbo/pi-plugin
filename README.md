@@ -178,6 +178,7 @@ installer 会直接拒的：
 | `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.11 |
 | `dev/` | [PI-Workflow Gates 门禁](./plugins/dev/gwb.pi-workflow-gates) | `gwb.pi-workflow-gates` | 0.18.0 |
 | `dev/` | [PI-Workflow Code Review](./plugins/dev/gwb.pi-code-review) | `gwb.pi-code-review` | 0.2.1 |
+| `system/` | [会话指挥中心](./plugins/system/local.guanwenbo.session-command) | `local.guanwenbo.session-command` | 0.3.0 |
 
 可用的分类：`agent/` `dev/` `writing/` `productivity/` `data/` `diagram/` `system/` `misc/`，各自的边界写在对应目录的 `README.md` 里。
 

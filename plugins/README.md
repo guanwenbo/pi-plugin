@@ -60,7 +60,7 @@ node scripts/pack.mjs plugins/dev/local.guanwenbo.my-dev-tool   # 单个插件
 | [`productivity/`](./productivity) | 待办、剪贴板、快速记录 | — |
 | [`data/`](./data) | CSV/JSON/SQL、图表、报表 | — |
 | [`diagram/`](./diagram) | 图示：架构图、建模图、流程/时序图 | [`local.guanwenbo.excalidraw-studio`](./diagram/local.guanwenbo.excalidraw-studio) 1.0.0 · [`local.guanwenbo.archify`](./diagram/local.guanwenbo.archify) 1.0.0 |
-| [`system/`](./system) | 文件、进程、窗口、外观 | — |
+| [`system/`](./system) | 文件、进程、窗口、外观 | [`local.guanwenbo.session-command`](./system/local.guanwenbo.session-command) 0.3.0 |
 | [`misc/`](./misc) | 未分类暂存 | — |
 
 每加一个插件，更新对应行，并在仓库根 `README.md` 的清单里同步一条。
