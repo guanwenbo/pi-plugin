@@ -1,0 +1,16 @@
+README.md
+  h_b98c004121ae66 181
+plugins/README.md
+  h_b98c004121ae66 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "85358ce75024585678567fd04762684992c250c3",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
