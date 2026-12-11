@@ -547,7 +547,7 @@ listEl.addEventListener("click", event => {
   }
   const card = event.target.closest?.(".card");
   if (!card) return;
-  if (Date.now() < suppressClickUntil) return;
+  if (Date.now() < suppressClickUntil) return;   // 触摸设备已由 touchend 处理
   const wrap = card.closest(".card-wrap");
   if (wrap?.classList.contains("open")) { closeSwipe(wrap); return; }   // 已滑开时先收起
   openDetail(card.dataset.id);
@@ -680,9 +680,12 @@ listEl.addEventListener("touchstart", event => {
   if (!wrap) { swipeState = null; return; }
   const touch = event.touches[0];
   wrap.classList.add("dragging");   // 拖动期间关闭过渡，避免跟手发飘
+  const onAction = Boolean(event.target.closest?.(".card-action"));
   const base = wrap.classList.contains("open") ? -SWIPE_ACTION_WIDTH : 0;
   swipeState = {
     wrap,
+    onAction,
+    sessionId: wrap.dataset.id,
     moved: false,          // 只要在卡片上拖动过，就绝不进入详情
     startX: touch.clientX,
     startY: touch.clientY,
@@ -728,10 +731,23 @@ listEl.addEventListener("touchend", () => {
   swipeState = null;
   if (!current) return;
   current.wrap.classList.remove("dragging");
-  // 拖动过 → 抑制随后的 click，避免「滑一下却进了详情」
-  if (current.moved) suppressClickUntil = Date.now() + 500;
-  if (current.locked !== "x") return;
+  // 触摸设备上合成 click 不可信：无论是否拖动都作废，导航由这里决定
+  suppressClickUntil = Date.now() + 700;
 
+  // 拖动过：只处理滑动手势，绝不跳转
+  if (current.moved) {
+    if (current.locked !== "x") return;
+    decideSwipeSnap(current);
+    return;
+  }
+
+  // 没有拖动 = 真正的点按
+  if (current.onAction) { hideSessionById(current.sessionId); return; }
+  if (current.wrap.classList.contains("open")) { closeSwipe(current.wrap); return; }
+  if (current.sessionId) openDetail(current.sessionId);
+});
+
+function decideSwipeSnap(current) {
   const shifted = Math.abs(current.shift - current.base);
   const threshold = SWIPE_ACTION_WIDTH * SWIPE_OPEN_RATIO;
   const wasOpen = current.base !== 0;
@@ -748,7 +764,7 @@ listEl.addEventListener("touchend", () => {
   } else {
     closeSwipe(current.wrap);
   }
-});
+}
 
 // 点列表外任意处收起已滑开的行（对齐 iOS：点空白收起）
 document.addEventListener("click", event => {

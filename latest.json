@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:15:18.507Z",
+  "generatedAt": "2026-12-11T17:17:29.247Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.6.5",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.5.piplug",
-      "sha256": "195eaed96b3722954eaa16b3275dcf60fc5d23bbd1b38a4d333ddfac842095a4",
-      "size": 188769,
-      "notes": "v0.6.5：修慢慢左滑却进详情——只要在卡片上位移超过 6px 就抑制点击；按钮 72px、吸附 30%、轻扫 0.3，左滑更易触发。"
+      "version": "0.6.6",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.6.piplug",
+      "sha256": "447e263d5265dc5276b5880d1cd20d51a5301665fe21e564488b107557532615",
+      "size": 189622,
+      "notes": "v0.6.6：触摸导航改由 touchend 决定，合成 click 一律作废——滑动后不会再进详情。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
