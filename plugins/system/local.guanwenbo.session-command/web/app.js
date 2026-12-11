@@ -19,6 +19,7 @@ const newSessionBtn = $("#new-session"), projectSelect = $("#project-select");
 const newProjectBtn = $("#new-project"), newProjectBox = $("#new-project-box");
 const projectPathInput = $("#project-path"), projectSaveBtn = $("#project-save"), projectCancelBtn = $("#project-cancel");
 const projectError = $("#project-error");
+const restoreHiddenBtn = $("#restore-hidden"), hideSessionBtn = $("#hide-session");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
 
@@ -34,6 +35,7 @@ let stickToBottom = true;
 let plansKey = "";
 let toolsKey = "";
 let sessions = [];
+let hiddenCount = 0;
 let pendingAttachments = [];
 
 // 旧链接兼容：?token= 仍然接受（过渡期），保留在 localStorage 兜底
@@ -245,6 +247,9 @@ async function refreshList() {
   try {
     const state = await api("/api/state");
     sessions = state.sessions ?? [];
+    hiddenCount = Number(state.hiddenCount ?? 0);
+    restoreHiddenBtn.hidden = hiddenCount === 0;
+    restoreHiddenBtn.textContent = `恢复已隐藏的 ${hiddenCount} 个会话`;
     renderList();
   } catch (error) {
     if (String(error.message) !== "unauthorized") toast(`刷新失败：${error.message}`);
@@ -545,6 +550,31 @@ async function uploadOne(file) {
   if (!res.ok) throw new Error(body.error || `上传失败 HTTP ${res.status}`);
   return body.attachment;
 }
+
+hideSessionBtn.addEventListener("click", async () => {
+  if (!currentId) return;
+  if (!confirm("从手机列表隐藏这个会话？（不删除，桌面端仍可见）")) return;
+  try {
+    await api("/api/hidden", { method: "POST", body: JSON.stringify({ id: currentId, hidden: true }) });
+    toast("已从手机列表隐藏");
+    currentId = null;
+    detailView.hidden = true;
+    listView.hidden = false;
+    backBtn.hidden = true;
+    titleEl.textContent = "会话指挥中心";
+    clearInterval(detailTimer);
+    detailTimer = null;
+    await refreshList();
+  } catch (error) { toast(`隐藏失败：${error.message}`); }
+});
+
+restoreHiddenBtn.addEventListener("click", async () => {
+  try {
+    await api("/api/hidden", { method: "POST", body: JSON.stringify({ restoreAll: true }) });
+    toast("已恢复全部隐藏会话");
+    await refreshList();
+  } catch (error) { toast(`恢复失败：${error.message}`); }
+});
 
 // 配对续期：续一次把到期时间推后一个完整周期（30 天）
 pairRenew.addEventListener("click", async () => {

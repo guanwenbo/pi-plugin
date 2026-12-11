@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:45:57.357Z",
+  "generatedAt": "2026-12-11T16:47:42.669Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.12",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.12.piplug",
-      "sha256": "67f1f672aa96be962d82b2464c9a1f71aa86cd4db2aba09f747bf812e888f5bc",
-      "size": 169344,
-      "notes": "v0.5.12：手机端可新建会话与项目（选项目/模型/思考强度；填路径建立新项目）。项目绑定改用 session/moveProject——session/create 的 projectId 会被宿主忽略。"
+      "version": "0.5.13",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.13.piplug",
+      "sha256": "01cf9b2e142dc3bbc220722f9b67669f9548929b9a9ad192b4756f7f5b102aa0",
+      "size": 173061,
+      "notes": "v0.5.13：手机端可隐藏会话（只过滤手机列表，不动数据、零确认），并支持一键恢复已隐藏的会话。删除会话仍需桌面确认，因此未做。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

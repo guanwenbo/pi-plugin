@@ -120,6 +120,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   随 `session/create` 的 `thinkingLevel` 下发；当前会话未支持的档位弱化显示，最终由宿主按目标模型校验。
 - v0.5.12：手机端可**新建会话与项目**。列表页「＋ 新建会话」→ 选项目 / 模型 / 思考强度；
   「＋新项目」填 Mac 绝对路径即建立。项目绑定必须用 `session/moveProject`——实测 `session/create`
+- v0.5.13：手机端可**隐藏会话**（只过滤手机列表，不改动、不删除任何数据，也不需要任何确认），
+  列表底部提供「恢复已隐藏的 N 个会话」。删除会话仍是宿主的 dangerous 操作，只能在桌面确认。
   的 `projectId` 会被宿主忽略、`project/set` 也不影响新建会话归属。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。
@@ -284,3 +286,12 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/
   - 实测坑 1：`session/create` 的 `projectId` 被忽略，返回的 `projectPath` 仍是 null
   - 实测坑 2：先 `project/set` 改活动项目也不会让新会话归属该项目（且会改动桌面端当前项目，已弃用）
   - 实测坑 3：`project/set` 的入参是**位置参数** `[path]`，不是 `[{ path }]`（否则报 `path required`）
+
+## 隐藏会话（手机端，零确认）
+
+- 会话详情页右上「隐藏」→ 该会话从手机列表移除；**数据不动**，桌面端照常可见
+- 列表底部出现「恢复已隐藏的 N 个会话」，一键全部恢复
+- 实现：`settings.hiddenSessions` 存 `{id,title}`，`/api/state` 按 id 过滤并返回 `hiddenCount`；
+  接口 `POST /api/hidden {id,hidden}` 或 `{restoreAll:true}`
+- 为什么不提供手机端删除：`session/delete` 是宿主 **dangerous** 操作，每次都要在 Mac 上点确认，
+  远程场景等于不可用；所以只做了不改动数据的隐藏

@@ -342,12 +342,19 @@ async function sessionStatus(id) {
   }
 }
 
+/** 手机端「隐藏」：纯粹是本插件侧的视图过滤，不动宿主数据，也不需要任何确认 */
+function hiddenSessionList() {
+  const list = settings.hiddenSessions;
+  return Array.isArray(list) ? list.filter(item => item && typeof item.id === "string") : [];
+}
+
 async function stateSnapshot() {
   const sessions = await listSessions();
+  const hidden = new Set(hiddenSessionList().map(item => item.id));
   const rows = [];
   for (const session of sessions) {
     const id = session.id ?? session.sessionId;
-    if (!id) continue;
+    if (!id || hidden.has(id)) continue;
     rows.push({
       id,
       title: session.title || "(未命名)",
@@ -358,7 +365,7 @@ async function stateSnapshot() {
     });
   }
   lastRows = rows;
-  return { sessions: rows, server: publicServerInfo(), ts: Date.now() };
+  return { sessions: rows, hiddenCount: hidden.size, server: publicServerInfo(), ts: Date.now() };
 }
 
 function publicServerInfo() {
@@ -957,6 +964,33 @@ async function handleApi(req, res, url) {
   }
 
   // 手机端用这个：session/create 是 write 级，不触发桌面确认，代价是新会话不带历史。
+  // 隐藏/恢复：只影响手机端列表，不删除、不改动会话本身
+  if (req.method === "POST" && url.pathname === "/api/hidden") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
+    const current = hiddenSessionList();
+    let next;
+    if (body.restoreAll === true) {
+      next = [];
+    } else if (typeof body.id === "string" && body.id) {
+      if (body.hidden === false) {
+        next = current.filter(item => item.id !== body.id);
+      } else {
+        const title = lastRows.find(row => row.id === body.id)?.title ?? "会话";
+        next = [...current.filter(item => item.id !== body.id), { id: body.id, title }];
+      }
+    } else {
+      sendJson(res, 400, { error: "missing id 或 restoreAll" });
+      return;
+    }
+    await pi.plugin.setSettings({ hiddenSessions: next });
+    await refreshSettings();
+    broadcast({ type: "refresh", scope: "list", ts: Date.now() });
+    sendJson(res, 200, { ok: true, hiddenCount: next.length });
+    return;
+  }
+
   if (req.method === "GET" && url.pathname === "/api/projects") {
     try { sendJson(res, 200, { projects: await listProjectChoices() }); }
     catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
