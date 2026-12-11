@@ -213,6 +213,8 @@ function cardHtml(s) {
     </button>`;
 }
 
+let lastListHtml = "";
+
 function renderList() {
   listEmpty.hidden = sessions.length > 0;
   const groups = new Map();
@@ -224,7 +226,7 @@ function renderList() {
   const collapsed = collapsedProjects();
   // 组按最近活跃排序；组内按更新时间倒序
   const ordered = [...groups.entries()].sort((a, b) => latestAt(b[1]) - latestAt(a[1]));
-  listEl.innerHTML = ordered.map(([path, items]) => {
+  const html = ordered.map(([path, items]) => {
     const isCollapsed = collapsed.has(path);
     const sorted = [...items].sort((x, y) => (Date.parse(y.updatedAt ?? 0) || 0) - (Date.parse(x.updatedAt ?? 0) || 0));
     return `<section class="group">
@@ -236,21 +238,11 @@ function renderList() {
       <div class="group-body"${isCollapsed ? " hidden" : ""}>${sorted.map(cardHtml).join("")}</div>
     </section>`;
   }).join("");
-  for (const card of listEl.querySelectorAll(".card")) {
-    card.addEventListener("click", () => {
-      if (Date.now() < suppressClickUntil) return;
-      openDetail(card.dataset.id);
-    });
-  }
-  for (const head of listEl.querySelectorAll(".group-head")) {
-    head.addEventListener("click", () => {
-      const set = collapsedProjects();
-      if (set.has(head.dataset.path)) set.delete(head.dataset.path);
-      else set.add(head.dataset.path);
-      saveCollapsedProjects(set);
-      renderList();
-    });
-  }
+  // 3 秒一次的 SSE tick 会反复渲染；内容没变就别动 DOM，
+  // 否则手指按下与抬起之间节点被替换，那一下点击会丢
+  if (html === lastListHtml) return;
+  lastListHtml = html;
+  listEl.innerHTML = html;
 }
 
 async function refreshList() {
@@ -530,6 +522,24 @@ function updateBell() {
 }
 
 // ---------- 下指令 / 停止 ----------
+// 列表点击用事件委托：列表会周期性重渲染，逐卡片绑定会丢失点击
+listEl.addEventListener("click", event => {
+  const head = event.target.closest?.(".group-head");
+  if (head) {
+    const set = collapsedProjects();
+    if (set.has(head.dataset.path)) set.delete(head.dataset.path);
+    else set.add(head.dataset.path);
+    saveCollapsedProjects(set);
+    lastListHtml = "";    // 折叠状态变了，强制重建
+    renderList();
+    return;
+  }
+  const card = event.target.closest?.(".card");
+  if (!card) return;
+  if (Date.now() < suppressClickUntil) return;
+  openDetail(card.dataset.id);
+});
+
 // ---------- 附件上传 ----------
 function humanSize(bytes) {
   if (!bytes) return "";
@@ -636,7 +646,9 @@ listEl.addEventListener("touchend", () => {
   current.card.style.transform = "";
   current.card.style.opacity = "";
   const isLeftSwipe = current.dx < -70 && Math.abs(current.dy) < 60;
-  suppressClickUntil = Date.now() + 400;   // 避免左滑结束又触发点击进入
+  // 只有真的拖动过才抑制点击；普通点按（含手指轻微抖动）必须照常进详情
+  const moved = Math.abs(current.dx) > 12 || Math.abs(current.dy) > 12;
+  if (moved) suppressClickUntil = Date.now() + 350;
   if (isLeftSwipe && current.id) hideSessionById(current.id);
 });
 
