@@ -3,16 +3,30 @@
 
 const $ = sel => document.querySelector(sel);
 const listEl = $("#sessions"), listEmpty = $("#list-empty");
-const listView = $("#list-view"), detailView = $("#detail-view");
+const listView = $("#list-view"), detailView = $("#detail-view"), pairView = $("#pair-view");
 const messagesEl = $("#messages"), metaEl = $("#detail-meta");
 const titleEl = $("#title"), backBtn = $("#back"), connEl = $("#conn");
 const composer = $("#composer"), promptEl = $("#prompt");
 const sendBtn = $("#send"), abortBtn = $("#abort"), earlierBtn = $("#load-earlier");
-const toastEl = $("#toast"), plansEl = $("#plans"), bellBtn = $("#bell");
+const toastEl = $("#toast"), plansEl = $("#plans"), toolsEl = $("#tools"), bellBtn = $("#bell");
 const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot-img");
 const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose = $("#shot-close");
+const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
 
-// ---------- token ----------
+// ---------- 状态 ----------
+let csrfToken = "";
+let authKind = "device";
+let toolApprovalsEnabled = false;
+let currentId = null;
+let currentSession = null;
+let detailTimer = null;
+let earliest = null;
+let stickToBottom = true;
+let plansKey = "";
+let toolsKey = "";
+let sessions = [];
+
+// 旧链接兼容：?token= 仍然接受（过渡期），保留在 localStorage 兜底
 const url = new URL(location.href);
 const qToken = url.searchParams.get("token");
 if (qToken) {
@@ -20,7 +34,7 @@ if (qToken) {
   url.searchParams.delete("token");
   history.replaceState(null, "", url.pathname + url.search);
 }
-const TOKEN = localStorage.getItem("sc-token") ?? "";
+const legacyToken = localStorage.getItem("sc-token") ?? "";
 
 function toast(text, ms = 2600) {
   toastEl.textContent = text;
@@ -29,17 +43,78 @@ function toast(text, ms = 2600) {
   toast._t = setTimeout(() => { toastEl.hidden = true; }, ms);
 }
 
+/** 统一请求：cookie 自动携带；旧 token 作为 query 兜底；mutation 带 CSRF。 */
 async function api(path, options = {}) {
-  const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${path}${sep}token=${encodeURIComponent(TOKEN)}`, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
-  });
+  const isMutation = (options.method ?? "GET") !== "GET";
+  const headers = { "Content-Type": "application/json", ...(options.headers ?? {}) };
+  if (isMutation && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+  let target = path;
+  if (legacyToken && !getCookie("sc_session")) {
+    target += `${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(legacyToken)}`;
+  }
+  const res = await fetch(target, { ...options, headers, credentials: "same-origin" });
+  if (res.status === 401) { showPairing(); throw new Error("unauthorized"); }
+  if (res.status === 403) {
+    const body = await res.json().catch(() => ({}));
+    if (/CSRF/i.test(String(body.error ?? ""))) {
+      await loadSessionInfo();
+      throw new Error("会话凭据已刷新，请重试");
+    }
+    throw new Error(body.message ?? body.error ?? "禁止访问");
+  }
   const body = await res.json().catch(() => ({}));
-  if (res.status === 401) { toast("token 无效：请用桌面面板里的完整链接打开", 5000); throw new Error("unauthorized"); }
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`);
   return body;
 }
+
+function getCookie(name) {
+  const hit = document.cookie.split(";").map(s => s.trim()).find(s => s.startsWith(`${name}=`));
+  return hit ? hit.slice(name.length + 1) : "";
+}
+
+// ---------- 配对 ----------
+function showPairing() {
+  pairView.hidden = false;
+  listView.hidden = true;
+  detailView.hidden = true;
+  backBtn.hidden = true;
+  titleEl.textContent = "配对本机";
+  clearInterval(detailTimer);
+  detailTimer = null;
+}
+
+async function submitPair() {
+  const code = pairCode.value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    pairError.textContent = "请输入 6 位数字配对码";
+    pairError.hidden = false;
+    return;
+  }
+  pairSubmit.disabled = true;
+  pairError.hidden = true;
+  try {
+    const res = await fetch("/api/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ code, label: pairLabel.value.trim() || undefined }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.message ?? "配对失败");
+    localStorage.removeItem("sc-token");
+    pairView.hidden = true;
+    toast(`配对成功：${body.label ?? "本机"}`);
+    await boot();
+  } catch (error) {
+    pairError.textContent = String(error.message);
+    pairError.hidden = false;
+  } finally {
+    pairSubmit.disabled = false;
+  }
+}
+
+pairSubmit.addEventListener("click", submitPair);
+pairCode.addEventListener("keydown", event => { if (event.key === "Enter") submitPair(); });
 
 // ---------- 状态归一化 ----------
 function statusOf(raw) {
@@ -90,8 +165,6 @@ function textOf(content) {
 }
 
 // ---------- 列表 ----------
-let sessions = [];
-
 function renderList() {
   listEmpty.hidden = sessions.length > 0;
   listEl.innerHTML = sessions.map(s => {
@@ -119,12 +192,6 @@ async function refreshList() {
 }
 
 // ---------- 详情 ----------
-let currentId = null;
-let currentSession = null;
-let detailTimer = null;
-let earliest = null;
-let stickToBottom = true;
-
 function renderMessages(messages) {
   const html = messages.map(m => {
     const role = m.role ?? "unknown";
@@ -155,6 +222,7 @@ async function refreshDetail() {
     earlierBtn.hidden = earliest == null;
     renderMessages(session.messages ?? []);
     refreshPlans();
+    refreshTools();
   } catch (error) {
     if (String(error.message) !== "unauthorized") toast(`会话刷新失败：${error.message}`);
   }
@@ -166,11 +234,16 @@ function openDetail(id) {
   const session = sessions.find(s => s.id === id);
   titleEl.textContent = session?.title ?? "会话";
   listView.hidden = true;
+  pairView.hidden = true;
   detailView.hidden = false;
   backBtn.hidden = false;
   messagesEl.innerHTML = "";
   plansEl.innerHTML = "";
+  toolsEl.innerHTML = "";
+  plansKey = "";
+  toolsKey = "";
   refreshDetail();
+  clearInterval(detailTimer);
   detailTimer = setInterval(refreshDetail, 2500);
 }
 
@@ -212,8 +285,6 @@ earlierBtn.addEventListener("click", async () => {
 });
 
 // ---------- 计划批准 ----------
-let plansKey = "";
-
 async function refreshPlans() {
   if (!currentId) return;
   try {
@@ -261,13 +332,62 @@ async function resolvePlan(plan, action) {
   } catch (error) { toast(`操作失败：${error.message}`); }
 }
 
+// ---------- 工具审批（仅设备开启时可用） ----------
+async function refreshTools() {
+  if (!currentId || !toolApprovalsEnabled) { toolsEl.innerHTML = ""; toolsKey = ""; return; }
+  try {
+    const { tools, enabled, supported } = await api(`/api/tools/pending?id=${encodeURIComponent(currentId)}`);
+    const key = JSON.stringify((tools ?? []).map(t => [t.requestId, t.turnId]));
+    if (key === toolsKey) return;
+    toolsKey = key;
+    renderTools(enabled ? (tools ?? []) : [], supported !== false);
+  } catch { /* 工具审批不可用不影响主流程 */ }
+}
+
+function renderTools(tools, supported) {
+  if (!supported) {
+    toolsEl.innerHTML = '<div class="plan-card"><div class="plan-title">⚠️ 当前宿主不支持工具审批</div><p class="hint">请在桌面完成工具授权。</p></div>';
+    return;
+  }
+  toolsEl.innerHTML = tools.map(t => `<div class="tool-card" data-request="${esc(t.requestId)}">
+    <div class="plan-title">🔐 工具审批：${esc(t.toolName)}</div>
+    <p class="hint">仅单次授权，不显示命令内容。完整审阅请在桌面进行。</p>
+    <div class="plan-btns">
+      <button class="primary tool-allow">允许一次</button>
+      <button class="danger tool-deny">拒绝</button>
+    </div>
+  </div>`).join("");
+  for (const card of toolsEl.querySelectorAll(".tool-card")) {
+    const tool = tools.find(t => t.requestId === card.dataset.request);
+    card.querySelector(".tool-allow").addEventListener("click", () => resolveTool(tool, "allow-once"));
+    card.querySelector(".tool-deny").addEventListener("click", () => resolveTool(tool, "deny"));
+  }
+}
+
+async function resolveTool(tool, decision) {
+  if (!currentId || !tool) return;
+  if (decision === "deny" && !confirm(`拒绝这次 ${tool.toolName} 调用？`)) return;
+  try {
+    await api("/api/tool/resolve", {
+      method: "POST",
+      body: JSON.stringify({ id: currentId, requestId: tool.requestId, turnId: tool.turnId, decision }),
+    });
+    toast(decision === "allow-once" ? "已允许一次" : "已拒绝");
+    toolsKey = "";
+    refreshTools();
+    refreshDetail();
+  } catch (error) { toast(`操作失败：${error.message}`); }
+}
+
 // ---------- 截屏兜底 ----------
 async function loadScreenshot() {
   shotError.hidden = true;
   shotImg.hidden = false;
   shotRefresh.disabled = true;
   try {
-    const res = await fetch(`/api/screenshot?token=${encodeURIComponent(TOKEN)}&_=${Date.now()}`);
+    let target = `/api/screenshot?_=${Date.now()}`;
+    if (legacyToken && !getCookie("sc_session")) target += `&token=${encodeURIComponent(legacyToken)}`;
+    const res = await fetch(target, { credentials: "same-origin" });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -319,8 +439,14 @@ composer.addEventListener("submit", async event => {
   const content = promptEl.value.trim();
   if (!content || !currentId) return;
   sendBtn.disabled = true;
+  // 幂等键：本次发送唯一，重试同一个键不会下发两条
+  const key = (crypto.randomUUID?.() ?? String(Date.now()) + Math.random());
   try {
-    await api("/api/prompt", { method: "POST", body: JSON.stringify({ id: currentId, content }) });
+    await api("/api/prompt", {
+      method: "POST",
+      headers: { "Idempotency-Key": key },
+      body: JSON.stringify({ id: currentId, content }),
+    });
     promptEl.value = "";
     promptEl.style.height = "auto";
     stickToBottom = true;
@@ -348,8 +474,13 @@ promptEl.addEventListener("input", () => {
 });
 
 // ---------- SSE ----------
+let sseSource = null;
+
 function connectSse() {
-  const source = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}`);
+  sseSource?.close();
+  const query = legacyToken && !getCookie("sc_session") ? `?token=${encodeURIComponent(legacyToken)}` : "";
+  const source = new EventSource(`/api/events${query}`);
+  sseSource = source;
   source.onopen = () => { connEl.className = "conn on"; };
   source.onerror = () => { connEl.className = "conn off"; };
   source.onmessage = event => {
@@ -368,10 +499,34 @@ function connectSse() {
 }
 
 // ---------- 启动 ----------
-if (!TOKEN) {
-  document.body.innerHTML = `<div class="no-token"><h2>需要配对链接</h2><p>请在桌面端打开「会话指挥中心」面板，复制带 token 的完整链接到手机浏览器打开。</p></div>`;
-} else {
+async function loadSessionInfo() {
+  const info = await api("/api/session-info");
+  csrfToken = info.csrf;
+  authKind = info.kind;
+  toolApprovalsEnabled = info.toolApprovals === true;
+  return info;
+}
+
+async function boot() {
+  try {
+    await loadSessionInfo();
+  } catch {
+    return; // api() 内部已切到配对界面
+  }
+  pairView.hidden = true;
+  listView.hidden = false;
+  titleEl.textContent = "会话指挥中心";
+  backBtn.hidden = true;
   updateBell();
   refreshList();
   connectSse();
 }
+
+// 扫码不自动提交：码放在 URL fragment 里，只回填输入框，必须点「配对」
+const fragment = new URLSearchParams(location.hash.slice(1));
+if (/^\d{6}$/.test(fragment.get("code") ?? "")) {
+  pairCode.value = fragment.get("code");
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+boot();

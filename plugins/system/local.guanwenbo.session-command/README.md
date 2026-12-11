@@ -1,35 +1,54 @@
 # 会话指挥中心（local.guanwenbo.session-command）
 
-手机远程指挥 PI-Desktop 会话：实时进度面板、下指令、叫停。
+手机远程指挥 PI-Desktop 会话：实时进度面板、下指令、叫停、计划批准、工具单次审批、截屏兜底。
 
 ## 架构
 
 ```
 手机 PWA ──HTTP+SSE──> 插件后台服务（background.service）
                           │ pi.desktop.invoke（desktop.control 官方网关）
-                          ├─ session/list · session/get   会话列表/详情
-                          ├─ agent/prompt · agent/abort   下指令/叫停
-                          └─ session:turnEnded 事件        实时刷新信号
+                          ├─ session/list · session/get        会话列表/详情
+                          ├─ agent/prompt · agent/abort        下指令/叫停
+                          ├─ plans/pending · plans/resolve     计划批准
+                          ├─ agent/pendingInteractive          待审批工具
+                          ├─ tool/resolvePermission            工具单次授权
+                          └─ session:turnEnded 事件             实时刷新信号
 ```
 
-- 不读私有 sqlite，不模拟键鼠；所有会话操作走官方网关，权限与审计和桌面端一致。
-- 所有 `/api` 请求必须带 token（`?token=` 或 `Authorization: Bearer`）。
-- 实时性：SSE 每 3s tick + 回合结束即时推送；详情页打开时每 2.5s 拉最新消息。
+## 安全模型（v0.4.0）
+
+- **只绑具体地址**：`localhost` / `tailscale` / `address:<IP>` 三选一，**永不监听 `0.0.0.0`**，默认仅本机。
+- **Host / Origin 校验**：全站（含静态页）校验 `Host` 必须命中允许集合（绑定地址、127.0.0.1、
+  localhost、运行中的隧道域名），`Origin` 若存在必须同源。用于阻断 DNS rebinding。
+- **一次性配对码**：桌面生成 6 位数字码，5 分钟有效、用掉即废、错 5 次作废；配对成功换取
+  `HttpOnly; SameSite=Strict` 设备 cookie（服务端只存 SHA-256 校验值，30 天）。
+- **逐设备吊销**：面板可单独吊销某台设备，不影响其他设备；不像旧式 token 轮换会踢掉所有人。
+- **CSRF**：cookie 会话的写操作必须带 `X-CSRF-Token`（HMAC-SHA256 派生）。
+- **工具单次审批**：仅 `Bash` / `Write` / `Edit`，仅 `allow-once` / `deny`，且需在该设备上显式开启；
+  卡片只显示工具名与不透明 id，**不暴露命令、路径或文件内容**。
 
 ## 使用
 
 1. 安装/加载插件后，命令面板执行「会话指挥中心: 打开设置面板」。
-2. 面板里复制带 token 的链接，发到手机浏览器打开（可「添加到主屏幕」当 PWA 用）。
-3. 同 Wi-Fi 直接可用；外网先组 Tailscale（Mac + 手机各装一次），再用 `100.x` 那条链接，
-   并建议把「监听范围」切到「仅 Tailscale 网卡」。
+2. 面板选监听地址：仅本机 / 仅 Tailscale / 某张网卡 IP（手机同 Wi-Fi 需选网卡 IP）。
+3. 点「生成配对码」，手机打开站点（`http://<地址>:<端口>/`）输入 6 位码完成配对。
+4. 外网：组好 Tailscale，或开启「HTTPS 入口」（Cloudflare Tunnel）。
 
 ## 设置项
 
 | 项 | 说明 |
 |---|---|
 | 端口 | 默认 8790 |
-| 监听范围 | `lan`=0.0.0.0（默认）；`tailscale`=只绑 100.x 网卡；`localhost`=仅本机 |
-| token | 首次加载自动生成，可重置；重置后所有手机需重新打开新链接 |
+| 监听地址 | `localhost`（默认）/ `tailscale` / `address:<具体 IP>`；旧 `lan` 自动迁移为主网卡 IP |
+| 配对码 | 6 位、5 分钟、一次性；仅桌面可生成 |
+| 设备 | 逐台查看到期时间、开关工具审批、吊销 |
+| 旧式 token | 保留用于兼容旧链接与应急；重置只影响旧链接，不影响已配对设备 |
+
+## 兼容策略
+
+- 旧 `?token=` / `Authorization: Bearer` 链接**继续可用**（过渡期），PWA 会同时保留 token 兜底，
+  升级后已配对的手机不会被踢下线。
+- 旧 token 请求**过渡期豁免 CSRF**（否则旧链接无法写操作）；新配对设备必须带 CSRF。
 
 ## 开发
 
@@ -37,14 +56,21 @@
 node scripts/check.mjs plugins/system/local.guanwenbo.session-command
 node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 ```
-## 路线图
-
-- MVP（0.1.0）：会话列表/详情/下指令/停止，同 Wi-Fi。
-- 二期（0.2.0）：计划批准（plans/pending / plans/resolve）；Tailscale 外网（面板自动检测 100.x 网卡并提示）。
-- 三期（0.2.0）：按需截屏兜底（macOS screencapture，需屏幕录制权限）；完成/待批准通知（SSE notify + Web Notification，页面后台时系统通知）。
 
 ## 已知限制
 
-- 截屏需要 macOS「屏幕录制」权限授权给 PI-Desktop（或运行它的终端）；未授权时接口返回明确指引。
-- Web Notification 需要 HTTPS 或 localhost；Tailscale 的 http://100.x 场景下部分浏览器不授予通知权限，此时退化为页面内 toast。
-- 计划批准后仍需在桌面确认宿主授权（与现成 Bot 插件行为一致）。
+- **工具审批依赖宿主网关**：需宿主提供 `agent/pendingInteractive` 与 `tool/resolvePermission`。
+  运行时若探测不到，会关闭该功能并在界面提示「当前宿主不支持工具审批」，不会伪造通道。
+- **只有单次授权**：没有「本回合内允许」，一条指令触发多次工具调用时需逐次点确认。
+- **旧 token 过渡期豁免 CSRF**：为保证旧链接不掉线，该豁免存在期间旧链接的写操作不受 CSRF 保护；
+  建议日常改用配对码（见上）。
+- **截屏需屏幕录制权限**：macOS「系统设置 → 隐私与安全性 → 屏幕录制」授权给 PI-Desktop；
+  未授权时接口返回明确指引而非静默失败。
+- **Web Notification 需 HTTPS 或 localhost**：Tailscale 的 `http://100.x` 场景下部分浏览器不给通知权限，
+  会自动退化为页面内 toast。
+- **计划批准后仍需桌面确认宿主授权**（宿主安全策略，插件不绕过）。
+
+## 路线图
+
+- v0.3.0：会话指挥 / 计划批准 / 截屏 / 通知 / Cloudflare Tunnel / 依赖自动安装 / resolver 网络解锁。
+- v0.4.0：绑地址收口、Host-Origin 校验 + CSRF、配对码与逐设备吊销、工具单次审批、指令幂等。

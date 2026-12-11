@@ -20,7 +20,18 @@
   <button id="bell" class="iconbtn bell" title="开启通知">🔔</button>
 </header>
 
-<main id="list-view">
+<main id="pair-view" hidden>
+  <div class="pair-box">
+    <h2>配对本机</h2>
+    <p class="hint">在桌面「会话指挥中心」面板点「生成配对码」，把 6 位数字填到这里。</p>
+    <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
+    <input id="pair-label" maxlength="60" placeholder="设备名称（可选，如：我的手机）" />
+    <button id="pair-submit" class="primary">配对</button>
+    <p id="pair-error" class="pair-error" hidden></p>
+  </div>
+</main>
+
+<main id="list-view" hidden>
   <div id="sessions" class="cards"></div>
   <p id="list-empty" class="empty" hidden>暂无会话</p>
 </main>
@@ -30,6 +41,7 @@
   <div class="meta-actions"><button id="shot" class="ghost small">📷 看屏幕</button></div>
   <button id="load-earlier" class="ghost" hidden>加载更早消息</button>
   <div id="messages" class="messages"></div>
+  <div id="tools" class="tools"></div>
   <div id="plans" class="plans"></div>
   <form id="composer">
     <textarea id="prompt" rows="1" placeholder="给这个会话下指令…" enterkeyhint="send"></textarea>

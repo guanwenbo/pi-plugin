@@ -6,8 +6,12 @@
  *   - 向指定会话下指令（agent/prompt）、叫停（agent/abort）
  *   - 通过 SSE 收到刷新信号，实时看到进度
  *
- * 安全：所有 /api 请求必须带 token（?token= 或 Authorization: Bearer）。
- * 默认监听 0.0.0.0 供局域网使用；接 Tailscale 后可在面板改为只监听 tailscale0。
+ * 安全模型（v0.4.0）：
+ *   - 监听只绑具体地址，绝不 wildcard（默认 127.0.0.1）。
+ *   - 全站校验 Host / Origin（DNS rebinding 防护）。
+ *   - 双轨鉴权：一次性配对码换设备 cookie（主）+ 旧 ?token= 过渡兼容（次）。
+ *   - cookie 发起的 mutation 必须带 X-CSRF-Token（HMAC），旧 token 过渡期豁免。
+ *   - 工具级单次审批：仅 Bash/Write/Edit，仅 allow-once / deny，且需设备级开关。
  */
 
 const http = require("node:http");
@@ -24,6 +28,18 @@ const MAX_SESSIONS = 40;
 const MAX_PROMPT_CHARS = 65536;
 const PLAN_POLL_MS = 8000;
 const WEB_DIR = path.join(__dirname, "web");
+
+// 配对与设备（对齐上游 LAN WebUI 的取值）
+const CODE_TTL_MS = 5 * 60_000;
+const CODE_ATTEMPTS = 5;
+const MAX_DEVICES = 16;
+const LABEL_MAX = 60;
+const DEVICE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE = "sc_session";
+const CSRF_HEADER = "x-csrf-token";
+const TOOL_WHITELIST = new Set(["Bash", "Write", "Edit"]);
+const IDEMPOTENCY_TTL_MS = 60_000;
+const IDEMPOTENCY_MAX = 200;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -45,12 +61,20 @@ let planTimer = null;
 let lastRows = [];
 const planCache = new Map();
 const notifiedPlans = new Set();
+const notifiedTools = new Set();
+
+// 一次性配对码：只在内存，进程退出即失效
+let pairingCode = null;
+// 幂等键缓存：key -> { promise, expiresAt }
+const idempotency = new Map();
 
 function log(level, message, extra) {
   const line = `[session-command] ${message}`;
   if (level === "error") console.error(line, extra ?? "");
   else console.log(line, extra ?? "");
 }
+
+// ---------- 设置 ----------
 
 async function refreshSettings() {
   try {
@@ -63,6 +87,14 @@ async function refreshSettings() {
     settings.token = crypto.randomBytes(16).toString("hex");
     await pi.plugin.setSettings({ token: settings.token });
   }
+  if (!Array.isArray(settings.devices)) settings.devices = [];
+  // bind 迁移：旧 "lan"(0.0.0.0) → 主 LAN 具体 IP，保住原有可达性
+  if (settings.bind === "lan" || settings.bind === undefined || settings.bind === null) {
+    const migrated = settings.bind === "lan" ? `address:${primaryLanIp() ?? "127.0.0.1"}` : "localhost";
+    settings.bind = migrated;
+    await pi.plugin.setSettings({ bind: migrated });
+    log("info", `bind migrated -> ${migrated}`);
+  }
 }
 
 function currentPort() {
@@ -70,17 +102,37 @@ function currentPort() {
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : DEFAULT_PORT;
 }
 
-function currentBind() {
-  // lan = 0.0.0.0（同 Wi-Fi 可用）；localhost = 仅本机；tailscale = 只绑 Tailscale 网卡
-  const bind = settings.bind;
-  if (bind === "localhost") return "127.0.0.1";
-  if (bind === "tailscale") {
-    const ip = tailscaleIp();
-    if (ip) return ip;
-    log("error", "未找到 Tailscale 网卡（100.x），回退 0.0.0.0");
-    return "0.0.0.0";
+function primaryLanIp() {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of list ?? []) {
+      if (item.family === "IPv4" && !item.internal && !item.address.startsWith("100.")) return item.address;
+    }
   }
-  return "0.0.0.0";
+  return null;
+}
+
+function bindCandidates() {
+  const list = [{ value: "localhost", label: "仅本机 (127.0.0.1)", address: "127.0.0.1" }];
+  const ts = tailscaleIp();
+  if (ts) list.push({ value: "tailscale", label: `仅 Tailscale (${ts})`, address: ts });
+  for (const [name, items] of Object.entries(os.networkInterfaces())) {
+    for (const item of items ?? []) {
+      if (item.family !== "IPv4" || item.internal || item.address.startsWith("100.")) continue;
+      list.push({ value: `address:${item.address}`, label: `${name} (${item.address})`, address: item.address });
+    }
+  }
+  return list;
+}
+
+/** 永远返回一个具体 IP，绝不 0.0.0.0。 */
+function currentBind() {
+  const bind = String(settings.bind ?? "localhost");
+  if (bind === "tailscale") return tailscaleIp() ?? "127.0.0.1";
+  if (bind.startsWith("address:")) {
+    const ip = bind.slice("address:".length);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip;
+  }
+  return "127.0.0.1";
 }
 
 function tailscaleIp() {
@@ -92,21 +144,104 @@ function tailscaleIp() {
   return null;
 }
 
-function lanUrls(port) {
+function accessUrls(port) {
   const urls = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const item of list ?? []) {
-      if (item.family !== "IPv4" || item.internal) continue;
-      urls.push({ iface: name, url: `http://${item.address}:${port}/?token=${settings.token}` });
-    }
-  }
+  const seen = new Set();
+  const push = (iface, scheme, host) => {
+    const url = `${scheme}://${host}/`;
+    if (seen.has(url)) return;
+    seen.add(url);
+    urls.push({ iface, url: `${url}?token=${settings.token}` });
+  };
+  for (const item of bindCandidates()) push(item.label, "http", `${item.address}:${port}`);
+  if (tunnelInfo.running && tunnelInfo.url) push("Cloudflare Tunnel", "https", tunnelInfo.url.replace(/^https:\/\//, ""));
   return urls;
+}
+
+// ---------- 鉴权：设备 cookie + 旧 token ----------
+
+const sha256 = value => crypto.createHash("sha256").update(value).digest("hex");
+const csrfFor = token => crypto.createHmac("sha256", token).update("sc-csrf-v1").digest("base64url");
+
+function sameSecret(a, b) {
+  const bufA = Buffer.from(String(a));
+  const bufB = Buffer.from(String(b));
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function parseCookies(req) {
+  const map = new Map();
+  for (const part of String(req.headers.cookie ?? "").split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    map.set(part.slice(0, index).trim(), part.slice(index + 1).trim());
+  }
+  return map;
+}
+
+function sessionCookie(value, maxAgeSeconds) {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+}
+
+function liveDevices() {
+  const now = Date.now();
+  return (settings.devices ?? []).filter(d => Number(d.expiresAt) > now);
+}
+
+async function saveDevices(devices) {
+  settings.devices = devices;
+  await pi.plugin.setSettings({ devices });
+}
+
+/** 返回 { kind: "device"|"legacy", device, rawToken } 或 null。 */
+function authenticate(req, url) {
+  const cookie = parseCookies(req).get(SESSION_COOKIE);
+  if (cookie) {
+    const hash = sha256(cookie);
+    const device = liveDevices().find(d => sameSecret(d.tokenHash, hash));
+    if (device) return { kind: "device", device, rawToken: cookie };
+  }
+  const header = req.headers.authorization ?? "";
+  const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
+  const token = url.searchParams.get("token") ?? bearer;
+  if (typeof token === "string" && token && sameSecret(token, settings.token)) {
+    return { kind: "legacy", device: null, rawToken: token };
+  }
+  return null;
+}
+
+// ---------- Host / Origin（DNS rebinding 防护） ----------
+
+function allowedHosts() {
+  const port = serverInfo.port ?? currentPort();
+  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+  const bind = currentBind();
+  if (bind) hosts.add(`${bind}:${port}`);
+  if (tunnelInfo.running && tunnelInfo.url) {
+    try { hosts.add(new URL(tunnelInfo.url).host); } catch { /* ignore */ }
+  }
+  return hosts;
+}
+
+/** Host 必须命中白名单；Origin（若存在）必须与之同源。 */
+function sameOrigin(req) {
+  const host = String(req.headers.host ?? "");
+  if (!allowedHosts().has(host)) return false;
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    const parsed = new URL(String(origin));
+    return parsed.host === host;
+  } catch {
+    return false;
+  }
 }
 
 // ---------- desktop.control 网关 ----------
 
-async function invoke(operation, args = []) {
-  return pi.desktop.invoke({ operation, args });
+async function invoke(operation, args = [], options = {}) {
+  return pi.desktop.invoke({ operation, args, ...options });
 }
 
 async function listSessions() {
@@ -172,6 +307,45 @@ async function pendingPlans(sessionId) {
     .map(p => normalizePlan(p, sessionId));
 }
 
+// ---------- 工具级单次审批 ----------
+
+let toolApprovalsSupported = true;
+
+/** 只暴露白名单工具，且不带命令/路径/内容。 */
+function normalizeToolRequest(request, sessionId) {
+  const toolName = String(request?.toolName ?? "");
+  if (!TOOL_WHITELIST.has(toolName)) return null;
+  return {
+    requestId: String(request.requestId ?? ""),
+    sessionId: request.sessionId ?? sessionId,
+    turnId: String(request.turnId ?? ""),
+    toolName,
+  };
+}
+
+async function pendingToolRequests(sessionId) {
+  if (!toolApprovalsSupported) return [];
+  try {
+    const result = await invoke("agent/pendingInteractive", [{ sessionId }]);
+    const permissions = Array.isArray(result?.permissions) ? result.permissions : [];
+    return permissions.map(item => normalizeToolRequest(item, sessionId)).filter(Boolean);
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    if (/unknown operation|not supported|unsupported/i.test(message)) {
+      toolApprovalsSupported = false;
+      log("error", "tool approvals unavailable on this host", message);
+    }
+    return [];
+  }
+}
+
+async function resolveToolRequest({ sessionId, requestId, turnId }, decision) {
+  await invoke("tool/resolvePermission", [{ requestId, decision }], { confirm: true });
+  log("info", `tool ${decision} -> ${sessionId}/${requestId}/${turnId}`);
+}
+
+// ---------- 轮询（计划 + 工具） ----------
+
 async function pollPlans() {
   if (sseClients.size === 0 || lastRows.length === 0) return;
   for (const row of lastRows) {
@@ -187,6 +361,15 @@ async function pollPlans() {
         broadcast({ type: "refresh", scope: "session", id: row.id, ts: Date.now() });
       }
       if (previous.length && !plans.length) broadcast({ type: "refresh", scope: "session", id: row.id, ts: Date.now() });
+
+      const tools = await pendingToolRequests(row.id);
+      for (const tool of tools) {
+        const key = `${tool.requestId}:${tool.turnId}`;
+        if (notifiedTools.has(key)) continue;
+        notifiedTools.add(key);
+        broadcast({ type: "notify", kind: "tool", id: row.id, title: row.title, text: `待审批工具：${tool.toolName}`, ts: Date.now() });
+        broadcast({ type: "refresh", scope: "session", id: row.id, ts: Date.now() });
+      }
     } catch { /* 单个会话失败不影响其他 */ }
   }
 }
@@ -212,18 +395,11 @@ function captureScreen() {
   });
 }
 
-// ---------- HTTP 服务 ----------
+// ---------- HTTP 工具 ----------
 
-function authorized(req, url) {
-  const header = req.headers.authorization ?? "";
-  const bearer = header.startsWith("Bearer ") ? header.slice(7) : null;
-  const token = url.searchParams.get("token") ?? bearer;
-  return typeof token === "string" && token.length > 0 && token === settings.token;
-}
-
-function sendJson(res, code, body) {
+function sendJson(res, code, body, headers = {}) {
   const text = JSON.stringify(body);
-  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
   res.end(text);
 }
 
@@ -280,8 +456,112 @@ function handleSse(req, res) {
   req.on("close", () => { clearInterval(heartbeat); sseClients.delete(res); });
 }
 
+// ---------- 配对 ----------
+
+function newPairingCode() {
+  const value = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  pairingCode = { value, expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 };
+  log("info", "pairing code issued (5min)");
+  return { code: value, expiresAt: pairingCode.expiresAt };
+}
+
+function pairingState() {
+  if (!pairingCode) return { open: false };
+  if (pairingCode.expiresAt <= Date.now()) { pairingCode = null; return { open: false }; }
+  return { open: true, expiresAt: pairingCode.expiresAt, remaining: Math.max(0, pairingCode.expiresAt - Date.now()) };
+}
+
+async function revokeDevice(id) {
+  const devices = liveDevices().filter(d => d.id !== id);
+  await saveDevices(devices);
+  log("info", `device revoked: ${id}`);
+  return deviceList();
+}
+
+function deviceList() {
+  return liveDevices().map(d => ({
+    id: d.id,
+    label: d.label,
+    lastActiveAt: d.lastActiveAt,
+    expiresAt: d.expiresAt,
+    toolApprovals: d.toolApprovals === true,
+  }));
+}
+
+async function pairDevice(req, res, body) {
+  const state = pairingState();
+  if (!state.open) { sendJson(res, 403, { error: "PAIRING_CLOSED", message: "配对码不存在或已过期，请在桌面重新生成" }); return; }
+  const supplied = typeof body.code === "string" ? body.code.trim() : "";
+  if (!sameSecret(pairingCode.value, supplied)) {
+    pairingCode.attempts += 1;
+    if (pairingCode.attempts >= CODE_ATTEMPTS) {
+      pairingCode = null;
+      sendJson(res, 403, { error: "PAIRING_FAILED", message: "失败次数过多，配对码已作废" });
+      return;
+    }
+    sendJson(res, 403, { error: "PAIRING_FAILED", message: "配对码不正确" });
+    return;
+  }
+  if (liveDevices().length >= MAX_DEVICES) {
+    sendJson(res, 403, { error: "DEVICE_LIMIT", message: `设备数已达上限 ${MAX_DEVICES}` });
+    return;
+  }
+  const token = crypto.randomBytes(32).toString("base64url");
+  const now = Date.now();
+  const label = (typeof body.label === "string" && body.label.trim() ? body.label.trim() : "手机").slice(0, LABEL_MAX);
+  const device = {
+    id: crypto.randomUUID(),
+    label,
+    lastActiveAt: now,
+    tokenHash: sha256(token),
+    expiresAt: now + DEVICE_TTL_MS,
+    toolApprovals: false,
+  };
+  await saveDevices([...liveDevices(), device]);
+  pairingCode = null; // 用掉即废
+  log("info", `device paired: ${device.label}`);
+  sendJson(res, 200, { ok: true, deviceId: device.id, label }, {
+    "Set-Cookie": sessionCookie(token, Math.floor(DEVICE_TTL_MS / 1000)),
+  });
+}
+
+// ---------- API ----------
+
 async function handleApi(req, res, url) {
-  if (!authorized(req, url)) { sendJson(res, 401, { error: "unauthorized" }); return; }
+  // 配对是唯一不需要既有凭据的入口（码本身即凭据）
+  if (req.method === "POST" && url.pathname === "/api/pair") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
+    await pairDevice(req, res, body);
+    return;
+  }
+
+  const auth = authenticate(req, url);
+  if (!auth) { sendJson(res, 401, { error: "unauthorized" }); return; }
+
+  const isMutation = req.method !== "GET";
+  const deviceAllowed = auth.kind === "device" && auth.device?.toolApprovals === true;
+
+  // CSRF：cookie 会话的 mutation 必须带正确头；旧 token 过渡期豁免
+  if (isMutation && auth.kind === "device") {
+    const supplied = String(req.headers[CSRF_HEADER] ?? "");
+    if (!supplied || !sameSecret(csrfFor(auth.rawToken), supplied)) {
+      sendJson(res, 403, { error: "CSRF", message: "缺少或错误的 X-CSRF-Token" });
+      return;
+    }
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/session-info") {
+    sendJson(res, 200, {
+      csrf: csrfFor(auth.rawToken),
+      kind: auth.kind,
+      deviceId: auth.device?.id ?? null,
+      label: auth.device?.label ?? "旧 token 链接",
+      toolApprovals: deviceAllowed,
+    });
+    return;
+  }
 
   if (req.method === "GET" && url.pathname === "/api/events") { handleSse(req, res); return; }
 
@@ -312,12 +592,37 @@ async function handleApi(req, res, url) {
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!id || !content) { sendJson(res, 400, { error: "missing id/content" }); return; }
     if (content.length > MAX_PROMPT_CHARS) { sendJson(res, 400, { error: "content too long" }); return; }
-    try {
+
+    // 幂等：同一 key 只真正下发一次（手机网络差时连点两次不会发两条）
+    const key = String(req.headers["idempotency-key"] ?? "").trim();
+    if (key && idempotency.has(key)) {
+      const entry = idempotency.get(key);
+      if (entry.expiresAt > Date.now()) {
+        try { sendJson(res, 200, await entry.promise); }
+        catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+        return;
+      }
+      idempotency.delete(key);
+    }
+
+    const task = (async () => {
       const result = await invoke("agent/prompt", [{ sessionId: id, content }]);
       log("info", `prompt -> ${id} (${content.length} chars)`);
       broadcast({ type: "refresh", scope: "session", id, ts: Date.now() });
-      sendJson(res, 200, { ok: true, turnId: result?.turnId ?? null });
-    } catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+      return { ok: true, turnId: result?.turnId ?? null };
+    })();
+
+    if (key) {
+      idempotency.set(key, { promise: task, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
+      if (idempotency.size > IDEMPOTENCY_MAX) {
+        const oldest = idempotency.keys().next().value;
+        idempotency.delete(oldest);
+      }
+      task.catch(() => idempotency.delete(key));
+    }
+
+    try { sendJson(res, 200, await task); }
+    catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
     return;
   }
 
@@ -374,6 +679,40 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // ---------- 工具审批 ----------
+  if (req.method === "GET" && url.pathname === "/api/tools/pending") {
+    const id = url.searchParams.get("id");
+    if (!id) { sendJson(res, 400, { error: "missing id" }); return; }
+    if (!deviceAllowed) { sendJson(res, 200, { tools: [], enabled: false }); return; }
+    const tools = await pendingToolRequests(id);
+    sendJson(res, 200, { tools, enabled: true, supported: toolApprovalsSupported });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/tool/resolve") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
+    const sessionId = typeof body.id === "string" ? body.id : "";
+    const requestId = typeof body.requestId === "string" ? body.requestId : "";
+    const turnId = String(body.turnId ?? "");
+    const decision = body.decision;
+    if (!sessionId || !requestId || !["allow-once", "deny"].includes(decision)) {
+      sendJson(res, 400, { error: "missing id/requestId/decision" }); return;
+    }
+    if (!deviceAllowed) { sendJson(res, 403, { error: "TOOL_APPROVALS_DISABLED", message: "该设备未开启工具审批" }); return; }
+    const pending = await pendingToolRequests(sessionId);
+    if (!pending.some(item => item.requestId === requestId)) {
+      sendJson(res, 409, { error: "STALE", message: "该审批请求已失效" }); return;
+    }
+    try {
+      await resolveToolRequest({ sessionId, requestId, turnId }, decision);
+      broadcast({ type: "refresh", scope: "session", id: sessionId, ts: Date.now() });
+      sendJson(res, 200, { ok: true });
+    } catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+    return;
+  }
+
   if (req.method === "GET" && url.pathname === "/api/screenshot") {
     try {
       const data = await captureScreen();
@@ -386,12 +725,19 @@ async function handleApi(req, res, url) {
   sendJson(res, 404, { error: "not found" });
 }
 
+// ---------- 服务生命周期 ----------
+
 async function startServer() {
   if (server) return;
   const port = currentPort();
   const bind = currentBind();
   const instance = http.createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // DNS rebinding 防护：全站（含静态页）先过 Host/Origin
+    if (!sameOrigin(req)) {
+      sendJson(res, 403, { error: "FORBIDDEN_ORIGIN", message: `不允许的 Host/Origin：${req.headers.host ?? ""}` });
+      return;
+    }
+    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     if (url.pathname.startsWith("/api/")) {
       handleApi(req, res, url).catch(error => {
         log("error", "api handler failed", String(error?.message ?? error));
@@ -473,7 +819,8 @@ async function startTunnel() {
   const bin = cloudflaredPath();
   if (!bin) throw new Error("未安装 cloudflared：请先在终端执行 brew install cloudflared");
   tunnelInfo = { enabled: true, running: false, url: null, error: null };
-  const targetHost = serverInfo.bind === "0.0.0.0" ? "127.0.0.1" : serverInfo.bind;
+  // 隧道 target 跟随实际绑定地址（绝不写死，也绝不 0.0.0.0）
+  const targetHost = serverInfo.bind ?? "127.0.0.1";
   const proc = spawn(bin, ["tunnel", "--url", `http://${targetHost}:${serverInfo.port}`, "--no-autoupdate"], {
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -620,7 +967,21 @@ function onTurnEnded(event) {
 
 async function onPanelInvoke(channel, payload = {}) {
   if (channel === "session-command.status") {
-    return { ...publicServerInfo(), urls: serverInfo.running ? lanUrls(serverInfo.port) : [], token: settings.token, bind: settings.bind ?? "lan", port: currentPort(), tailscaleIp: tailscaleIp(), tunnel: tunnelPublic(), netfix: await netfixStatus(), deps: depsStatus() };
+    return {
+      ...publicServerInfo(),
+      urls: serverInfo.running ? accessUrls(serverInfo.port) : [],
+      token: settings.token,
+      bind: settings.bind ?? "localhost",
+      bindCandidates: bindCandidates(),
+      port: currentPort(),
+      tailscaleIp: tailscaleIp(),
+      tunnel: tunnelPublic(),
+      netfix: await netfixStatus(),
+      deps: depsStatus(),
+      pairing: pairingState(),
+      devices: deviceList(),
+      toolApprovalsSupported,
+    };
   }
   if (channel === "session-command.save") {
     const patch = {};
@@ -630,19 +991,41 @@ async function onPanelInvoke(channel, payload = {}) {
       patch.port = port;
     }
     if (payload.bind !== undefined) {
-      if (!["lan", "localhost", "tailscale"].includes(payload.bind)) throw new Error("bind 取值非法");
-      patch.bind = payload.bind;
+      const value = String(payload.bind);
+      const valid = value === "localhost" || value === "tailscale" || /^address:\d{1,3}(\.\d{1,3}){3}$/.test(value);
+      if (!valid) throw new Error("bind 取值非法（必须 localhost / tailscale / address:<IP>）");
+      patch.bind = value;
     }
     await pi.plugin.setSettings(patch);
     await refreshSettings();
     await restartServer();
-    return { ...publicServerInfo(), urls: serverInfo.running ? lanUrls(serverInfo.port) : [] };
+    return { ...publicServerInfo(), urls: serverInfo.running ? accessUrls(serverInfo.port) : [] };
   }
   if (channel === "session-command.rotateToken") {
+    // 只轮换 legacy token；已配对设备不受影响
     const token = crypto.randomBytes(16).toString("hex");
     await pi.plugin.setSettings({ token });
     await refreshSettings();
-    return { token };
+    return { token, devices: deviceList() };
+  }
+  if (channel === "session-command.pairing") {
+    if (payload.action === "new") return newPairingCode();
+    if (payload.action === "state") return pairingState();
+    if (payload.action === "cancel") { pairingCode = null; return pairingState(); }
+    throw new Error("action 取值非法");
+  }
+  if (channel === "session-command.devices") {
+    if (payload.action === "revoke") {
+      if (typeof payload.id !== "string" || !payload.id) throw new Error("缺少 id");
+      return revokeDevice(payload.id);
+    }
+    if (payload.action === "setToolApprovals") {
+      const devices = liveDevices().map(d =>
+        d.id === payload.id ? { ...d, toolApprovals: payload.enabled === true } : d);
+      await saveDevices(devices);
+      return deviceList();
+    }
+    return deviceList();
   }
   if (channel === "session-command.tunnel") {
     const enabled = payload.enabled === true;

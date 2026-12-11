@@ -11,7 +11,7 @@
     --bg: #181818; --surface: #212121; --fg: #ffffff;
     --muted: color-mix(in oklab, #ffffff 52%, transparent);
     --border: color-mix(in oklab, #ffffff 10%, transparent);
-    --accent: #4f8cff; --green: #34c77b; --red: #e5534b;
+    --accent: #4f8cff; --green: #34c77b; --red: #e5534b; --amber: #f0a832;
   }
   :root[data-base="light"] {
     color-scheme: light;
@@ -33,6 +33,7 @@
   .badge { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); }
   .badge.on { color: var(--green); border-color: var(--green); }
   .badge.off { color: var(--red); border-color: var(--red); }
+  .badge.warn { color: var(--amber); border-color: var(--amber); }
   input, select {
     background: var(--bg); color: var(--fg); border: 1px solid var(--border);
     border-radius: 8px; padding: 6px 10px; font: inherit;
@@ -43,6 +44,7 @@
     padding: 7px 14px; font: inherit; cursor: pointer;
   }
   button.ghost { background: none; color: var(--fg); border: 1px solid var(--border); }
+  button.danger { background: none; color: var(--red); border: 1px solid var(--red); }
   button:disabled { opacity: .5; }
   .url { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
   .url code {
@@ -53,6 +55,15 @@
   .hint { font-size: 12px; color: var(--muted); }
   #error { color: var(--red); white-space: pre-wrap; }
   label { min-width: 64px; color: var(--muted); }
+  .code-display {
+    font-size: 30px; letter-spacing: .3em; font-variant-numeric: tabular-nums;
+    text-align: center; padding: 10px; border: 1px dashed var(--amber); border-radius: 10px;
+    color: var(--amber); margin: 8px 0;
+  }
+  .device { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .device-label { flex: 1; }
+  .device-sub { font-size: 11px; color: var(--muted); }
+  .switch { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -66,8 +77,28 @@
   </div>
 
   <div class="card">
+    <h2>手机配对</h2>
+    <p>生成 6 位一次性配对码，手机打开站点后输入即可配对。码 5 分钟内有效，用掉或失败 5 次即作废。</p>
+    <div class="row">
+      <button id="pair-new">生成配对码</button>
+      <span id="pair-state" class="hint"></span>
+    </div>
+    <div id="pair-code-box" hidden>
+      <div id="pair-code" class="code-display">------</div>
+      <p class="hint">在手机配对页输入这 6 位数字。配对成功后此码立即失效。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>已配对设备</h2>
+    <p>每台设备独立授权，可单独吊销；吊销后该设备立即失效，不影响其他设备。</p>
+    <div id="devices"></div>
+    <p class="hint">「工具审批」开启后，该设备可在手机上对 Bash / Write / Edit 做单次授权。</p>
+  </div>
+
+  <div class="card">
     <h2>手机访问链接</h2>
-    <p>手机与电脑同 Wi-Fi 时直接打开；外网请先组好 Tailscale，再用 100.x 那条链接。链接含配对 token，请勿外传。</p>
+    <p>链接含旧式 token，仅用于兼容与应急；日常请用配对码。外网请先组好 Tailscale 或开启下方 HTTPS 入口。</p>
     <p id="ts-hint" class="hint"></p>
     <div id="urls"></div>
   </div>
@@ -83,19 +114,18 @@
   </div>
 
   <div class="card">
-    <h2>网络解锁（分流 DNS）</h2>
+    <h2>网络解锁（/etc/resolver）</h2>
     <p>公司网络屏蔽了隧道服务域名（Cloudflare / Tailscale 等）的 DNS。开启后只在 /etc/resolver/ 为这几个域名写规则指向公共 DNS，<b>其余流量完全不动系统 DNS</b>，无常驻进程，删文件即还原。需要一次管理员授权。</p>
     <div class="row">
       <span id="netfix-status" class="badge off">未开启</span>
       <button id="netfix-toggle">开启网络解锁</button>
     </div>
     <div id="netfix-error" class="hint" style="color:var(--red)"></div>
-    <p class="hint">开启后 Cloudflare Tunnel 与 Tailscale 都能正常连接。还原会恢复你原来的 DNS 设置。</p>
   </div>
 
   <div class="card">
     <h2>HTTPS 入口（Cloudflare Tunnel）</h2>
-    <p>免账号免域名，生成随机公网 HTTPS 网址：任何手机浏览器直接打开（含纯血鸿蒙），且支持系统通知。链接仍受 token 保护，网址随机但公网可达，不用时请关闭。</p>
+    <p>免账号免域名，生成随机公网 HTTPS 网址：任何手机浏览器直接打开（含纯血鸿蒙），且支持系统通知。网址随机但公网可达，不用时请关闭。</p>
     <div class="row">
       <span id="tunnel-status" class="badge off">未开启</span>
       <button id="tunnel-toggle">开启 HTTPS 入口</button>
@@ -108,18 +138,15 @@
   <div class="card">
     <h2>设置</h2>
     <div class="row"><label>端口</label><input id="port" type="number" min="1" max="65535" /></div>
-    <div class="row"><label>监听范围</label>
-      <select id="bind">
-        <option value="lan">局域网（0.0.0.0，同 Wi-Fi 可用）</option>
-        <option value="tailscale">仅 Tailscale 网卡（推荐外网用法）</option>
-        <option value="localhost">仅本机（调试）</option>
-      </select>
+    <div class="row"><label>监听地址</label>
+      <select id="bind"></select>
     </div>
+    <p class="hint">只绑定选中的具体地址，绝不监听 0.0.0.0。默认仅本机；手机同 Wi-Fi 访问请选对应网卡 IP。</p>
     <div class="row">
       <button id="save">保存并重启服务</button>
-      <button id="rotate" class="ghost">重置 token</button>
+      <button id="rotate" class="ghost">重置旧式 token</button>
     </div>
-    <p class="hint">重置 token 后，所有手机需要用新链接重新打开一次。</p>
+    <p class="hint">重置只影响旧式 token 链接；已配对设备不受影响。</p>
   </div>
 
 <script>
@@ -136,41 +163,118 @@
 
   const bridge = (method, args) => window.pluginBridge.invoke(method, args);
 
-  function render(status) {
-    renderTunnel(status);
-    renderNetfix(status);
-    renderDeps(status);
-    const badge = $("#status");
-    badge.textContent = status.running ? "运行中" : "未运行";
-    badge.className = "badge " + (status.running ? "on" : "off");
-    $("#addr").textContent = status.running ? `${status.bind}:${status.port}` : "";
-    $("#error").textContent = status.error ?? "";
+  async function copy(text) {
+    try { await bridge("clipboard.writeText", { text }); return true; }
+    catch { return false; }
+  }
+
+  function copyButton(text) {
+    const button = document.createElement("button");
+    button.textContent = "复制";
+    button.addEventListener("click", async () => {
+      if (await copy(text)) {
+        button.textContent = "已复制";
+        setTimeout(() => { button.textContent = "复制"; }, 1500);
+      }
+    });
+    return button;
+  }
+
+  // ---------- 渲染 ----------
+  function renderDevices(list) {
+    const box = $("#devices");
+    box.innerHTML = "";
+    if (!list.length) {
+      box.innerHTML = '<p class="hint">还没有配对设备。</p>';
+      return;
+    }
+    for (const device of list) {
+      const row = document.createElement("div");
+      row.className = "device";
+
+      const label = document.createElement("div");
+      label.className = "device-label";
+      const expires = new Date(device.expiresAt).toLocaleDateString();
+      label.innerHTML = `<div>${device.label}</div><div class="device-sub">到期 ${expires}</div>`;
+
+      const toggle = document.createElement("label");
+      toggle.className = "switch";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = device.toolApprovals === true;
+      checkbox.addEventListener("change", async () => {
+        try {
+          renderDevices(await bridge("session-command.devices", {
+            action: "setToolApprovals", id: device.id, enabled: checkbox.checked,
+          }));
+        } catch (error) { $("#error").textContent = String(error?.message ?? error); }
+      });
+      toggle.append(checkbox, document.createTextNode("工具审批"));
+
+      const revoke = document.createElement("button");
+      revoke.className = "danger";
+      revoke.textContent = "吊销";
+      revoke.addEventListener("click", async () => {
+        if (!confirm(`吊销设备「${device.label}」？该设备将立即失去访问权限。`)) return;
+        try { renderDevices(await bridge("session-command.devices", { action: "revoke", id: device.id })); }
+        catch (error) { $("#error").textContent = String(error?.message ?? error); }
+      });
+
+      row.append(label, toggle, revoke);
+      box.appendChild(row);
+    }
+  }
+
+  function renderBind(status) {
+    const select = $("#bind");
+    const candidates = status.bindCandidates ?? [];
+    const wanted = status.bind ?? "localhost";
+    select.innerHTML = "";
+    let matched = false;
+    for (const item of candidates) {
+      const option = document.createElement("option");
+      option.value = item.value;
+      option.textContent = item.label;
+      if (item.value === wanted) matched = true;
+      select.appendChild(option);
+    }
+    if (!matched) {
+      const option = document.createElement("option");
+      option.value = wanted;
+      option.textContent = `${wanted}（当前，可能已失效）`;
+      select.appendChild(option);
+    }
+    select.value = wanted;
     $("#port").value = status.port ?? 8790;
-    $("#bind").value = status.bind ?? "lan";
+  }
+
+  function renderUrls(status) {
     const urls = $("#urls");
-    $("#ts-hint").textContent = status.tailscaleIp
-      ? `检测到 Tailscale（${status.tailscaleIp}）：外网请用下方 100.x 链接，并建议把监听范围切到「仅 Tailscale 网卡」。`
-      : "未检测到 Tailscale 网卡：外网使用请先在 Mac 和手机安装并登录同一 Tailscale 账号。";
     urls.innerHTML = "";
-    for (const item of status.urls ?? []) {
+    const list = status.urls ?? [];
+    if (!list.length) {
+      urls.innerHTML = '<p class="hint">服务未运行，暂无可用链接。</p>';
+      return;
+    }
+    for (const item of list) {
       const row = document.createElement("div");
       row.className = "url";
       const code = document.createElement("code");
       code.textContent = item.url;
-      const copy = document.createElement("button");
-      copy.textContent = "复制";
-      copy.addEventListener("click", async () => {
-        try {
-          await bridge("clipboard.writeText", { text: item.url });
-          copy.textContent = "已复制";
-          setTimeout(() => { copy.textContent = "复制"; }, 1500);
-        } catch { /* 剪贴板不可用时手动选择复制 */ }
-      });
-      row.append(code, copy);
+      row.append(code, copyButton(item.url));
       urls.appendChild(row);
     }
-    if (!(status.urls ?? []).length) {
-      urls.innerHTML = '<p class="hint">服务未运行，暂无可用链接。</p>';
+  }
+
+  function renderPairing(status) {
+    const box = $("#pair-code-box");
+    const state = status.pairing ?? { open: false };
+    if (state.open) {
+      box.hidden = false;
+      $("#pair-state").textContent = `有效，剩余 ${Math.ceil((state.remaining ?? 0) / 1000)} 秒`;
+    } else {
+      box.hidden = true;
+      $("#pair-state").textContent = "";
     }
   }
 
@@ -184,12 +288,6 @@
     $("#deps-output").textContent = deps.lastOutput ?? "";
   }
 
-  $("#deps-install").addEventListener("click", async () => {
-    try { await bridge("session-command.deps", { action: "install" }); }
-    catch (error) { $("#deps-output").textContent = String(error?.message ?? error); }
-    await refresh();
-  });
-
   function renderNetfix(status) {
     const netfix = status.netfix ?? {};
     const badge = $("#netfix-status");
@@ -197,22 +295,6 @@
     badge.className = "badge " + (netfix.active ? "on" : "off");
     $("#netfix-toggle").textContent = netfix.installed ? "还原网络设置" : "开启网络解锁";
   }
-
-  $("#netfix-toggle").addEventListener("click", async () => {
-    const button = $("#netfix-toggle");
-    const turningOn = button.textContent.startsWith("开启");
-    if (turningOn && !confirm("将安装本地分流 DNS 并把系统 DNS 指向它（需要管理员密码）。内网域名解析不受影响，可随时还原。继续？")) return;
-    if (!turningOn && !confirm("还原为你原来的 DNS 设置并卸载分流 DNS？")) return;
-    button.disabled = true;
-    $("#netfix-error").textContent = "";
-    try {
-      await bridge("session-command.netfix", { action: turningOn ? "setup" : "teardown" });
-    } catch (error) {
-      $("#netfix-error").textContent = String(error?.message ?? error);
-    }
-    await refresh();
-    button.disabled = false;
-  });
 
   function renderTunnel(status) {
     const tunnel = status.tunnel ?? {};
@@ -225,57 +307,95 @@
     const box = $("#tunnel-url");
     box.innerHTML = "";
     if (tunnel.running && tunnel.url) {
-      const full = `${tunnel.url}/?token=${status.token}`;
       const row = document.createElement("div");
       row.className = "url";
       const code = document.createElement("code");
-      code.textContent = full;
-      const copy = document.createElement("button");
-      copy.textContent = "复制";
-      copy.addEventListener("click", async () => {
-        try {
-          await bridge("clipboard.writeText", { text: full });
-          copy.textContent = "已复制";
-          setTimeout(() => { copy.textContent = "复制"; }, 1500);
-        } catch { /* 手动复制 */ }
-      });
-      row.append(code, copy);
+      code.textContent = tunnel.url;
+      row.append(code, copyButton(tunnel.url));
       box.appendChild(row);
     }
   }
 
-  $("#tunnel-toggle").addEventListener("click", async () => {
-    const button = $("#tunnel-toggle");
-    button.disabled = true;
-    const turningOn = button.textContent.startsWith("开启");
-    try {
-      await bridge("session-command.tunnel", { enabled: turningOn });
-    } catch (error) {
-      $("#tunnel-error").textContent = String(error?.message ?? error);
-    }
-    await refresh();
-    button.disabled = false;
-  });
+  function render(status) {
+    renderTunnel(status);
+    renderNetfix(status);
+    renderDeps(status);
+    renderDevices(status.devices ?? []);
+    renderBind(status);
+    renderUrls(status);
+    renderPairing(status);
+
+    const badge = $("#status");
+    badge.textContent = status.running ? "运行中" : "未运行";
+    badge.className = "badge " + (status.running ? "on" : "off");
+    $("#addr").textContent = status.running ? `${status.bind}:${status.port}` : "";
+    $("#error").textContent = status.error ?? "";
+    $("#ts-hint").textContent = status.tailscaleIp
+      ? `检测到 Tailscale（${status.tailscaleIp}）：外网请用 100.x 地址或开启 HTTPS 入口。`
+      : "未检测到 Tailscale 网卡：外网使用请先在 Mac 和手机安装并登录同一 Tailscale 账号。";
+  }
 
   async function refresh() {
     try { render(await bridge("session-command.status")); }
     catch (error) { $("#error").textContent = String(error?.message ?? error); }
   }
 
+  // ---------- 交互 ----------
+  $("#pair-new").addEventListener("click", async () => {
+    const button = $("#pair-new");
+    button.disabled = true;
+    try {
+      const result = await bridge("session-command.pairing", { action: "new" });
+      $("#pair-code").textContent = result.code;
+      $("#pair-code-box").hidden = false;
+      await refresh();
+    } catch (error) { $("#error").textContent = String(error?.message ?? error); }
+    finally { button.disabled = false; }
+  });
+
   $("#save").addEventListener("click", async () => {
     const button = $("#save");
     button.disabled = true;
     try {
-      render(await bridge("session-command.save", { port: Number($("#port").value), bind: $("#bind").value }));
+      await bridge("session-command.save", { port: Number($("#port").value), bind: $("#bind").value });
       await refresh();
     } catch (error) { $("#error").textContent = String(error?.message ?? error); }
     finally { button.disabled = false; }
   });
 
   $("#rotate").addEventListener("click", async () => {
-    if (!confirm("重置 token？所有已连接的手机会失效，需要用新链接重新打开。")) return;
+    if (!confirm("重置旧式 token？用旧链接访问的手机会失效，已配对设备不受影响。")) return;
     try { await bridge("session-command.rotateToken"); await refresh(); }
     catch (error) { $("#error").textContent = String(error?.message ?? error); }
+  });
+
+  $("#deps-install").addEventListener("click", async () => {
+    try { await bridge("session-command.deps", { action: "install" }); }
+    catch (error) { $("#deps-output").textContent = String(error?.message ?? error); }
+    await refresh();
+  });
+
+  $("#netfix-toggle").addEventListener("click", async () => {
+    const button = $("#netfix-toggle");
+    const turningOn = button.textContent.startsWith("开启");
+    if (turningOn && !confirm("将写入 /etc/resolver 规则（需管理员密码）。系统 DNS 不受影响，可随时还原。继续？")) return;
+    if (!turningOn && !confirm("删除 resolver 规则文件并还原？")) return;
+    button.disabled = true;
+    $("#netfix-error").textContent = "";
+    try { await bridge("session-command.netfix", { action: turningOn ? "setup" : "teardown" }); }
+    catch (error) { $("#netfix-error").textContent = String(error?.message ?? error); }
+    await refresh();
+    button.disabled = false;
+  });
+
+  $("#tunnel-toggle").addEventListener("click", async () => {
+    const button = $("#tunnel-toggle");
+    button.disabled = true;
+    const turningOn = button.textContent.startsWith("开启");
+    try { await bridge("session-command.tunnel", { enabled: turningOn }); }
+    catch (error) { $("#tunnel-error").textContent = String(error?.message ?? error); }
+    await refresh();
+    button.disabled = false;
   });
 
   refresh();
