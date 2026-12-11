@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:57:24.199Z",
+  "generatedAt": "2026-12-11T16:59:07.232Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.15",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.15.piplug",
-      "sha256": "36204b332187f8d5e289ade4ce48be080e32a92bda85e85a795e8c27b07aaa66",
-      "size": 177176,
-      "notes": "v0.5.15：手机手势——返回手势/Android 返回键回列表（此前直接退出页面）、左滑会话卡片隐藏、列表下拉刷新。"
+      "version": "0.6.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.0.piplug",
+      "sha256": "d1c5a3516d2479b7e63af8ddd49ee83f006018339b07591b213223382d7f1e0a",
+      "size": 181091,
+      "notes": "v0.6.0：手机端支持排队发送（运行中再发会自动排队，回合结束依次发出）并显示实时回合状态「正在处理 · 已 N 秒 · 排队 M 条」。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

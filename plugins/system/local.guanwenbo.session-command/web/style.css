@@ -250,3 +250,12 @@ main { flex: 1; overflow-y: auto; padding: 12px 12px calc(env(safe-area-inset-bo
 
 /* 手势（v0.5.15）：左滑卡片有跟手感，松手回弹 */
 .card { transition: transform 0.15s ease, opacity 0.15s ease; }
+
+/* 回合状态与排队（v0.6.0） */
+.turn-state {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--muted); padding: 0 2px 8px;
+}
+.turn-state.running { color: var(--amber); }
+.turn-state[hidden] { display: none; }
+.chip.queued { border-color: var(--amber); }

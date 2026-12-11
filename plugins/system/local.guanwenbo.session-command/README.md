@@ -126,6 +126,9 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   修掉 `openModelPicker` 在没有当前会话时直接 return 的问题（原先只能从会话详情里打开）。
 - v0.5.15：手机手势——**返回手势/Android 返回键**回到列表（pushState + popstate，此前会直接退出页面）；
   **左滑会话卡片**即隐藏（跟手位移 + 松手回弹 + 抑制误触点击）；**列表下拉**刷新。
+- v0.6.0：手机端**排队发送 + 实时回合状态**。运行中再发指令会进本地队列（回合结束后自动发下一条，
+  失败放回队首不丢），顶部显示「⏳ 正在处理 · 已 N 秒 · 排队 M 条」；`/api/session` 附带 `status`
+  （含 `isRunning`），此前详情页永远显示「空闲」，看不出是否卡住。
   的 `projectId` 会被宿主忽略、`project/set` 也不影响新建会话归属。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。

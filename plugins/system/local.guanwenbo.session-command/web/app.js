@@ -20,6 +20,7 @@ const newProjectBtn = $("#new-project"), newProjectBox = $("#new-project-box");
 const projectPathInput = $("#project-path"), projectSaveBtn = $("#project-save"), projectCancelBtn = $("#project-cancel");
 const projectError = $("#project-error");
 const restoreHiddenBtn = $("#restore-hidden"), hideSessionBtn = $("#hide-session");
+const turnStateEl = $("#turn-state"), queueChipsEl = $("#queue-chips");
 const newProjectTopBtn = $("#new-project-top");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
@@ -37,6 +38,11 @@ let plansKey = "";
 let toolsKey = "";
 let sessions = [];
 let hiddenCount = 0;
+let sessionRunning = false;
+let turnStartedAt = 0;
+// 宿主一回合一会话，所以排队由客户端自己做（对齐桌面端 renderer-owned queue）
+const promptQueues = new Map();
+let draining = false;
 let pendingAttachments = [];
 
 // 旧链接兼容：?token= 仍然接受（过渡期），保留在 localStorage 兜底
@@ -134,7 +140,7 @@ function statusOf(raw) {
   if (!raw) return { key: "idle", label: "空闲" };
   if (typeof raw === "string") return mapStatus(raw);
   const s = raw;
-  if (s.busy === true || s.running === true || s.active === true) return { key: "running", label: "运行中" };
+  if (s.isRunning === true || s.busy === true || s.running === true || s.active === true) return { key: "running", label: "运行中" };
   const phase = s.phase ?? s.state ?? s.status;
   if (typeof phase === "string") return mapStatus(phase);
   return { key: "idle", label: "空闲" };
@@ -286,13 +292,19 @@ async function refreshDetail() {
     if (!session) return;
     currentSession = session;
     const st = statusOf(session.status ?? session.state);
+    const running = st.key === "running";
+    if (running && !sessionRunning) turnStartedAt = Date.now();
+    if (!running) turnStartedAt = 0;
+    sessionRunning = running;
     metaEl.innerHTML = `<span class="badge ${st.key}">${esc(st.label)}</span> <span class="meta-path">${esc(session.projectPath ?? "")}</span>`;
     renderModelButton();
+    renderTurnState();
     earliest = session.hasMoreBefore ? session.messageStart : null;
     earlierBtn.hidden = earliest == null;
     renderMessages(session.messages ?? []);
     refreshPlans();
     refreshTools();
+    if (!running) drainQueue();
   } catch (error) {
     if (String(error.message) !== "unauthorized") toast(`会话刷新失败：${error.message}`);
   }
@@ -300,6 +312,8 @@ async function refreshDetail() {
 
 function openDetail(id, options = {}) {
   currentId = id;
+  sessionRunning = false;
+  turnStartedAt = 0;
   // 让 Android 返回键/侧滑手势能回到列表，而不是直接退出页面
   if (options.push !== false) {
     try { history.pushState({ view: "detail", id }, ""); } catch { /* 忽略 */ }
@@ -697,32 +711,101 @@ fileInput.addEventListener("change", async () => {
   }
 });
 
+function queueFor(sessionId) {
+  if (!promptQueues.has(sessionId)) promptQueues.set(sessionId, []);
+  return promptQueues.get(sessionId);
+}
+
+function renderTurnState() {
+  const queued = currentId ? queueFor(currentId).length : 0;
+  if (!currentId) { turnStateEl.hidden = true; queueChipsEl.hidden = true; return; }
+  turnStateEl.hidden = false;
+  if (sessionRunning) {
+    const seconds = turnStartedAt ? Math.max(0, Math.round((Date.now() - turnStartedAt) / 1000)) : 0;
+    turnStateEl.className = "turn-state running";
+    turnStateEl.textContent = `⏳ 正在处理 · 已 ${seconds}s${queued ? ` · 排队 ${queued} 条` : ""}`;
+  } else {
+    turnStateEl.className = "turn-state";
+    turnStateEl.textContent = queued ? `空闲 · 排队 ${queued} 条，即将发送` : "✓ 空闲";
+  }
+  queueChipsEl.hidden = queued === 0;
+  queueChipsEl.innerHTML = "";
+  queueFor(currentId).forEach((item, index) => {
+    const chip = document.createElement("span");
+    chip.className = "chip queued";
+    chip.textContent = `⏳ ${item.text.slice(0, 18)}${item.text.length > 18 ? "…" : ""}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      queueFor(currentId).splice(index, 1);
+      renderTurnState();
+    });
+    chip.appendChild(remove);
+    queueChipsEl.appendChild(chip);
+  });
+  sendBtn.textContent = sessionRunning ? "排队发送" : "发送";
+}
+
+async function postPrompt(sessionId, content, attachments) {
+  const key = (crypto.randomUUID?.() ?? String(Date.now()) + Math.random());
+  return api("/api/prompt", {
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+    body: JSON.stringify({ id: sessionId, content, attachments }),
+  });
+}
+
+/** 回合结束后把队列里的下一条发出去 */
+async function drainQueue() {
+  if (draining || !currentId || sessionRunning) return;
+  const queue = queueFor(currentId);
+  if (!queue.length) return;
+  const next = queue.shift();
+  renderTurnState();
+  draining = true;
+  try {
+    await postPrompt(currentId, next.text, next.attachments);
+    toast("队列中的指令已发出");
+    setTimeout(() => { if (currentId) refreshDetail(); }, 1200);
+  } catch (error) {
+    toast(`队列发送失败：${error.message}`);
+    queue.unshift(next);   // 失败放回队首，不丢
+    renderTurnState();
+  } finally {
+    draining = false;
+  }
+}
+
+setInterval(() => { if (currentId) renderTurnState(); }, 1000);
+
 composer.addEventListener("submit", async event => {
   event.preventDefault();
   const content = promptEl.value.trim();
   if ((!content && !pendingAttachments.length) || !currentId) return;
-  // 立刻清空输入框并给出「发送中」，避免手机端看起来毫无反应
+  const carried = pendingAttachments.slice();
+  // 先清空界面，手机上「点了没动静」是最难受的
   promptEl.value = "";
   promptEl.style.height = "auto";
+  pendingAttachments = [];
+  renderChips();
+
+  // 运行中：进本地队列，回合结束后自动发下一条
+  if (sessionRunning) {
+    queueFor(currentId).push({ text: content, attachments: carried });
+    renderTurnState();
+    toast(`已排队（第 ${queueFor(currentId).length} 条）`);
+    return;
+  }
+
   const restore = content;
-  const carried = pendingAttachments.slice();
   sendBtn.disabled = true;
   sendBtn.textContent = "发送中…";
-  // 幂等键：本次发送唯一，重试同一个键不会下发两条
-  const key = (crypto.randomUUID?.() ?? String(Date.now()) + Math.random());
   try {
-    await api("/api/prompt", {
-      method: "POST",
-      headers: { "Idempotency-Key": key },
-      body: JSON.stringify({ id: currentId, content, attachments: carried }),
-    });
+    await postPrompt(currentId, content, carried);
     stickToBottom = true;
-    // 附件已随本次下发，清空待发列表
-    pendingAttachments = [];
-    renderChips();
     toast(carried.length ? `已发送（含 ${carried.length} 个附件）` : "已发送");
     refreshDetail();
-    // 宿主落库到消息可见有延迟，补两次刷新，免得要手动下拉
     setTimeout(() => { if (currentId) refreshDetail(); }, 1200);
     setTimeout(() => { if (currentId) refreshDetail(); }, 3500);
     refreshList();
@@ -732,7 +815,7 @@ composer.addEventListener("submit", async event => {
     toast(`发送失败：${error.message}`);
   } finally {
     sendBtn.disabled = false;
-    sendBtn.textContent = "发送";
+    sendBtn.textContent = sessionRunning ? "排队发送" : "发送";
   }
 });
 

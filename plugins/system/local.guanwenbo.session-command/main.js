@@ -738,7 +738,10 @@ async function handleApi(req, res, url) {
     if (before) args.messageBefore = Number(before);
     try {
       const result = await invoke("session/get", [args]);
-      sendJson(res, 200, result ?? {});
+      const payload = result ?? {};
+      // 附带实时回合状态：手机端要据此判断「在跑 / 空闲」，否则看不出是否卡住
+      if (payload.session) payload.session.status = await sessionStatus(id);
+      sendJson(res, 200, payload);
     } catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
     return;
   }
