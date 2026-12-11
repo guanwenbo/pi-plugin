@@ -1,0 +1,34 @@
+README.md
+  h_b98c004121ae66 181
+latest.json
+  h_b98c004121ae66 3,34-38
+plugins/README.md
+  h_b98c004121ae66 63
+plugins/system/local.guanwenbo.session-command/PLAN.md
+  h_b98c004121ae66 1-152
+plugins/system/local.guanwenbo.session-command/README.md
+  h_b98c004121ae66 3,10-15,18-28,33-35,42-51,62-76
+plugins/system/local.guanwenbo.session-command/main.js
+  h_b98c004121ae66 9-14,32-43,64-69,77-78,90-97,105-127,129-133,135,147,149-157,161-240,243-244,310-348,364-372,398,400,402,459-529,531-564,595-608,612-625,682-715,728-729,735-740,822-823,970-984,994-997,1002,1005,1009-1028
+plugins/system/local.guanwenbo.session-command/manifest.json
+  h_b98c004121ae66 5
+plugins/system/local.guanwenbo.session-command/renderer/index.html
+  h_b98c004121ae66 14,36,47,58-66,79-98,101,117,128,141-142,144,147,149,166-247,249-251,254-259,264,267-277,313-314,319-336,343-355,360,367,372-400
+plugins/system/local.guanwenbo.session-command/web/app.js
+  h_b98c004121ae66 6,11,14,16-29,37,46,48-64,66,70-118,225,237,242-244,246,335-381,388-390,442-443,445-449,477-478,480-483,502-519,523-532
+plugins/system/local.guanwenbo.session-command/web/index.html
+  h_b98c004121ae66 23-34,44
+plugins/system/local.guanwenbo.session-command/web/style.css
+  h_b98c004121ae66 148-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4394336456c2af89d35c07bec8164238ab0cd012",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
