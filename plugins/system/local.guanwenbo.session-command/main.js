@@ -767,9 +767,38 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (req.method === "GET" && url.pathname === "/api/models") {
+    try { sendJson(res, 200, { models: await listModelChoices() }); }
+    catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/model") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
+    const id = typeof body.id === "string" ? body.id : "";
+    const config = {};
+    if (typeof body.providerId === "string" && body.providerId) config.providerId = body.providerId;
+    if (typeof body.modelId === "string" && body.modelId) config.modelId = body.modelId;
+    if (typeof body.thinkingLevel === "string" && body.thinkingLevel) config.thinkingLevel = body.thinkingLevel;
+    if (!id) { sendJson(res, 400, { error: "missing id" }); return; }
+    if (!Object.keys(config).length) { sendJson(res, 400, { error: "missing model fields" }); return; }
+    try {
+      // 宿主会在回合进行中拒绝模型变更，这里把原始报错透回给手机
+      // 控制器要求 [sessionId, config]，且 config.mode 必填——用会话当前模式透传。
+      // confirm 是调用方确认位，放在 invoke 的 options 上（不是参数里）。
+      const current = await invoke("session/get", [{ id, messageLimit: 1, contentLimit: 0 }]);
+      const mode = current?.session?.mode ?? "agent";
+      const result = await invoke("session/configure", [id, { mode, ...config }], { confirm: true });
+      log("info", `model -> ${id} ${JSON.stringify(config)}`);
+      broadcast({ type: "refresh", scope: "session", id, ts: Date.now() });
+      sendJson(res, 200, { ok: true, session: result?.session ?? null });
+    } catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+    return;
+  }
   sendJson(res, 404, { error: "not found" });
 }
-
 // ---------- 服务生命周期 ----------
 
 async function startServer() {
@@ -1083,6 +1112,78 @@ function depsStatus() {
     installing: depsInstalling,
     lastOutput: depsLastOutput,
   };
+}
+
+// ---------- 模型列表 / 切换 ----------
+
+/** providers/listModels 的返回形态随宿主版本不同，这里统一抹平成扁平列表 */
+function normalizeModelList(raw) {
+  const out = [];
+  const seen = new Set();
+  const add = (providerId, providerName, model) => {
+    if (!model || typeof model !== "object") return;
+    const id = model.id ?? model.modelId ?? model.value;
+    if (typeof id !== "string" || !id) return;
+    const pid = model.providerId ?? providerId ?? null;
+    const key = `${pid ?? ""}|${id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const thinking = model.supportedThinkingLevels ?? model.thinkingLevels ?? [];
+    out.push({
+      providerId: pid,
+      providerName: model.providerName ?? providerName ?? null,
+      id,
+      name: model.name ?? model.displayName ?? model.label ?? id,
+      thinkingLevels: Array.isArray(thinking) ? thinking : [],
+    });
+  };
+  const providers = Array.isArray(raw) ? raw : (raw?.providers ?? []);
+  for (const provider of providers) {
+    const models = provider?.models ?? provider?.items ?? [];
+    for (const model of models) add(provider?.id ?? provider?.providerId, provider?.name ?? provider?.label, model);
+  }
+  for (const model of raw?.models ?? raw?.items ?? []) add(model?.providerId, model?.providerName, model);
+  return out;
+}
+
+/** 已配置服务商 → 各自的模型绑定；这才是用户真能切过去的集合 */
+function normalizeProviderModels(raw) {
+  const providers = Array.isArray(raw) ? raw : (raw?.providers ?? []);
+  const out = [];
+  for (const provider of providers) {
+    if (!provider || provider.enabled === false) continue;
+    const pid = provider.id ?? provider.providerId ?? null;
+    const pname = provider.name ?? provider.label ?? null;
+    const bindings = Array.isArray(provider.models) ? provider.models : [];
+    if (bindings.length) {
+      out.push(...normalizeModelList({ providers: [{ id: pid, name: pname, models: bindings }] }));
+    } else if (typeof provider.modelId === "string" && provider.modelId) {
+      // 老结构：只存了一个默认模型 id
+      out.push(...normalizeModelList({ providers: [{ id: pid, name: pname, models: [{ id: provider.modelId }] }] }));
+    }
+  }
+  return out;
+}
+
+async function listModelChoices() {
+  // 优先「已配置的服务商」；providers/listModels 返回的是全量目录，只作退路
+  for (const args of [[{}], []]) {
+    try {
+      const list = normalizeProviderModels(await invoke("providers/list", args));
+      if (list.length) return list;
+    } catch (error) {
+      log("error", "providers/list failed", String(error?.message ?? error));
+    }
+  }
+  for (const args of [[{}], []]) {
+    try {
+      const models = normalizeModelList(await invoke("providers/listModels", args));
+      if (models.length) return models;
+    } catch (error) {
+      log("error", "providers/listModels failed", String(error?.message ?? error));
+    }
+  }
+  return [];
 }
 
 function depsInstall() {

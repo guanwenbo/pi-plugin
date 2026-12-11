@@ -12,6 +12,7 @@ const toastEl = $("#toast"), plansEl = $("#plans"), toolsEl = $("#tools"), bellB
 const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot-img");
 const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose = $("#shot-close");
 const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
+const modelBtn = $("#model-btn"), modelOverlay = $("#model-overlay"), modelList = $("#model-list"), modelError = $("#model-error"), modelClose = $("#model-close");
 
 // ---------- 状态 ----------
 let csrfToken = "";
@@ -164,20 +165,70 @@ function textOf(content) {
   return "";
 }
 
-// ---------- 列表 ----------
+// ---------- 列表（按项目分组，对齐桌面端） ----------
+const COLLAPSE_KEY = "sc-collapsed-projects";
+
+function collapsedProjects() {
+  try { return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "[]")); }
+  catch { return new Set(); }
+}
+
+function saveCollapsedProjects(set) {
+  try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...set])); } catch { /* 隐私模式下忽略 */ }
+}
+
+function projectLabel(path) {
+  if (!path) return "未归属项目";
+  return path.split("/").filter(Boolean).pop() ?? path;
+}
+
+function latestAt(items) {
+  return items.reduce((max, s) => Math.max(max, Date.parse(s.updatedAt ?? 0) || 0), 0);
+}
+
+function cardHtml(s) {
+  const st = statusOf(s.status);
+  const planBadge = (s.plans ?? []).length ? '<span class="badge waiting">待批准</span>' : "";
+  return `<button class="card" data-id="${esc(s.id)}">
+      <div class="card-top"><span class="card-title">${esc(s.title)}</span>${planBadge}<span class="badge ${st.key}">${esc(st.label)}</span></div>
+      <div class="card-sub">${esc(timeAgo(s.updatedAt))}</div>
+    </button>`;
+}
+
 function renderList() {
   listEmpty.hidden = sessions.length > 0;
-  listEl.innerHTML = sessions.map(s => {
-    const st = statusOf(s.status);
-    const project = s.projectPath ? s.projectPath.split("/").filter(Boolean).pop() : "";
-    const planBadge = (s.plans ?? []).length ? '<span class="badge waiting">待批准</span>' : "";
-    return `<button class="card" data-id="${esc(s.id)}">
-      <div class="card-top"><span class="card-title">${esc(s.title)}</span>${planBadge}<span class="badge ${st.key}">${esc(st.label)}</span></div>
-      <div class="card-sub">${project ? esc(project) + " · " : ""}${esc(timeAgo(s.updatedAt))}</div>
-    </button>`;
+  const groups = new Map();
+  for (const s of sessions) {
+    const key = s.projectPath ?? "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const collapsed = collapsedProjects();
+  // 组按最近活跃排序；组内按更新时间倒序
+  const ordered = [...groups.entries()].sort((a, b) => latestAt(b[1]) - latestAt(a[1]));
+  listEl.innerHTML = ordered.map(([path, items]) => {
+    const isCollapsed = collapsed.has(path);
+    const sorted = [...items].sort((x, y) => (Date.parse(y.updatedAt ?? 0) || 0) - (Date.parse(x.updatedAt ?? 0) || 0));
+    return `<section class="group">
+      <button class="group-head" data-path="${esc(path)}">
+        <span class="group-caret">${isCollapsed ? "▸" : "▾"}</span>
+        <span class="group-name">📁 ${esc(projectLabel(path))}</span>
+        <span class="group-count">${items.length}</span>
+      </button>
+      <div class="group-body"${isCollapsed ? " hidden" : ""}>${sorted.map(cardHtml).join("")}</div>
+    </section>`;
   }).join("");
   for (const card of listEl.querySelectorAll(".card")) {
     card.addEventListener("click", () => openDetail(card.dataset.id));
+  }
+  for (const head of listEl.querySelectorAll(".group-head")) {
+    head.addEventListener("click", () => {
+      const set = collapsedProjects();
+      if (set.has(head.dataset.path)) set.delete(head.dataset.path);
+      else set.add(head.dataset.path);
+      saveCollapsedProjects(set);
+      renderList();
+    });
   }
 }
 
@@ -218,6 +269,7 @@ async function refreshDetail() {
     currentSession = session;
     const st = statusOf(session.status ?? session.state);
     metaEl.innerHTML = `<span class="badge ${st.key}">${esc(st.label)}</span> <span class="meta-path">${esc(session.projectPath ?? "")}</span>`;
+    renderModelButton();
     earliest = session.hasMoreBefore ? session.messageStart : null;
     earlierBtn.hidden = earliest == null;
     renderMessages(session.messages ?? []);
@@ -438,7 +490,12 @@ composer.addEventListener("submit", async event => {
   event.preventDefault();
   const content = promptEl.value.trim();
   if (!content || !currentId) return;
+  // 立刻清空输入框并给出「发送中」，避免手机端看起来毫无反应
+  promptEl.value = "";
+  promptEl.style.height = "auto";
+  const restore = content;
   sendBtn.disabled = true;
+  sendBtn.textContent = "发送中…";
   // 幂等键：本次发送唯一，重试同一个键不会下发两条
   const key = (crypto.randomUUID?.() ?? String(Date.now()) + Math.random());
   try {
@@ -447,13 +504,21 @@ composer.addEventListener("submit", async event => {
       headers: { "Idempotency-Key": key },
       body: JSON.stringify({ id: currentId, content }),
     });
-    promptEl.value = "";
-    promptEl.style.height = "auto";
     stickToBottom = true;
-    toast("指令已送达");
+    toast("已发送");
     refreshDetail();
-  } catch (error) { toast(`发送失败：${error.message}`); }
-  finally { sendBtn.disabled = false; }
+    // 宿主落库到消息可见有延迟，补两次刷新，免得要手动下拉
+    setTimeout(() => { if (currentId) refreshDetail(); }, 1200);
+    setTimeout(() => { if (currentId) refreshDetail(); }, 3500);
+    refreshList();
+  } catch (error) {
+    promptEl.value = restore;   // 失败把内容还回去，不丢字
+    promptEl.style.height = "auto";
+    toast(`发送失败：${error.message}`);
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = "发送";
+  }
 });
 
 abortBtn.addEventListener("click", async () => {
@@ -477,7 +542,82 @@ promptEl.addEventListener("input", () => {
 let sseSource = null;
 let sseRetryTimer = null;
 let sseDelay = 1000;
+// ---------- 模型切换 ----------
+let modelChoices = null;
 
+function shortModelName(id) {
+  if (!id) return "模型";
+  const tail = String(id).split("/").pop();
+  return tail.length > 22 ? `${tail.slice(0, 21)}…` : tail;
+}
+
+function renderModelButton() {
+  modelBtn.textContent = `模型：${shortModelName(currentSession?.modelId)}`;
+  modelBtn.disabled = !currentId;
+}
+
+async function openModelPicker() {
+  if (!currentId) return;
+  modelError.hidden = true;
+  modelOverlay.hidden = false;
+  modelList.innerHTML = '<p class="empty">加载模型列表…</p>';
+  try {
+    if (!modelChoices) modelChoices = (await api("/api/models")).models ?? [];
+  } catch (error) {
+    modelChoices = [];
+    modelError.hidden = false;
+    modelError.textContent = `模型列表加载失败：${error.message}`;
+  }
+  renderModelChoices();
+}
+
+function renderModelChoices() {
+  if (!modelChoices?.length) {
+    modelList.innerHTML = '<p class="empty">宿主没有返回可选模型</p>';
+    return;
+  }
+  const currentModelId = currentSession?.modelId;
+  const currentProviderId = currentSession?.providerId;
+  modelList.innerHTML = modelChoices.map((model, index) => {
+    const isCurrent = model.id === currentModelId
+      && (!model.providerId || !currentProviderId || model.providerId === currentProviderId);
+    const sub = [model.providerName, model.id !== model.name ? model.id : null].filter(Boolean).join(" · ");
+    return `<button class="model-item${isCurrent ? " current" : ""}" data-index="${index}">
+      <div>${esc(model.name)}${isCurrent ? " ✓" : ""}</div>
+      ${sub ? `<div class="model-sub">${esc(sub)}</div>` : ""}
+    </button>`;
+  }).join("");
+  for (const item of modelList.querySelectorAll(".model-item")) {
+    item.addEventListener("click", () => applyModel(Number(item.dataset.index)));
+  }
+}
+
+async function applyModel(index) {
+  const choice = modelChoices?.[index];
+  if (!choice || !currentId) return;
+  modelError.hidden = false;
+  modelError.textContent = "切换中…宿主管家可能要求在本机确认，请留意 Mac 上的弹窗";
+  try {
+    await api("/api/model", {
+      method: "POST",
+      body: JSON.stringify({
+        id: currentId,
+        providerId: choice.providerId ?? undefined,
+        modelId: choice.id,
+      }),
+    });
+    modelOverlay.hidden = true;
+    toast(`已切换到 ${shortModelName(choice.id)}`);
+    await refreshDetail();
+  } catch (error) {
+    // 宿主在回合进行中会拒绝模型变更，把原话显示出来
+    modelError.hidden = false;
+    modelError.textContent = `切换失败：${error.message}`;
+  }
+}
+
+modelBtn.addEventListener("click", openModelPicker);
+modelClose.addEventListener("click", () => { modelOverlay.hidden = true; });
 function connectSse() {
   clearTimeout(sseRetryTimer);
   sseSource?.close();

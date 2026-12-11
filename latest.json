@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T15:41:23.486Z",
+  "generatedAt": "2026-12-11T15:55:36.603Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.2",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.2.piplug",
-      "sha256": "46e608b19f8e0337b3420ba21f9ccddff2d5ee19966f9ddb3e4c5bc9c5a08a7d",
-      "size": 122781,
-      "notes": "v0.5.2：手机端断线自愈。SSE 按 1→10s 退避自动重连并在重连后补一次刷新，启动失败按 1→8s 退避重试——修掉 PI-Desktop 重启后页面卡住、必须手动刷新的问题。"
+      "version": "0.5.3",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.3.piplug",
+      "sha256": "87959ddece17b506b178b2705a682daa878c265d8c379fda2e3aed27b34bf222",
+      "size": 135024,
+      "notes": "v0.5.3：手机端对齐桌面。会话按项目分组（可折叠）；新增模型切换（providers/list → session/configure，切换时 Mac 可能弹原生确认）；发送后立刻清空输入框并显示「发送中…」，失败还原内容、成功补两次刷新，解决手机端点发送没反馈、对话加载慢的问题。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

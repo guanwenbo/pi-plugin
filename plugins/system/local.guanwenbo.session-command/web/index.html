@@ -38,6 +38,7 @@
 
 <main id="detail-view" hidden>
   <div id="detail-meta" class="meta"></div>
+  <div class="model-bar"><button id="model-btn" class="ghost small" type="button">模型</button></div>
   <div class="meta-actions"><button id="shot" class="ghost small">📷 看屏幕</button></div>
   <button id="load-earlier" class="ghost" hidden>加载更早消息</button>
   <div id="messages" class="messages"></div>
@@ -56,6 +57,12 @@
   <div class="shot-bar"><span>桌面截屏</span><button id="shot-refresh" class="ghost small">刷新</button><button id="shot-close" class="ghost small">关闭</button></div>
   <img id="shot-img" alt="桌面截屏">
   <p id="shot-error" class="empty" hidden></p>
+</div>
+
+<div id="model-overlay" hidden>
+  <div class="shot-bar"><span>切换模型</span><button id="model-close" class="ghost small">关闭</button></div>
+  <div id="model-list" class="model-list"></div>
+  <p id="model-error" class="empty" hidden></p>
 </div>
 
 <div id="toast" hidden></div>

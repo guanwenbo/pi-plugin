@@ -101,6 +101,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 - v0.5.1：识别 Tailscale Funnel 域名并加入 Host 白名单，把 Funnel 链接直接列进访问地址。
 - v0.5.2：手机端断线自愈——SSE 按 1→10s 退避自动重连，重连后补一次刷新；启动失败按 1→8s 退避重试，
   修掉 PI-Desktop 重启后页面卡死、必须手动刷新的问题。
+- v0.5.3：手机端对齐桌面——会话按项目分组（可折叠、记住折叠状态）、新增模型切换（`providers/list`
+  → `session/configure`）、发送后立刻清空输入框并显示「发送中…」，失败还原内容，成功补两次刷新。
 
 ## 公网访问的三种形态（手机零安装优先）
 
