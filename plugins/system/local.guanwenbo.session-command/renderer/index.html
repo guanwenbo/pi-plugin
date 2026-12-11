@@ -124,17 +124,22 @@
   </div>
 
   <div class="card">
-    <h2>HTTPS 入口（Cloudflare Tunnel）· 备用</h2>
-    <p><b>推荐用 Tailscale 外网访问</b>，本项仅在特殊网络下备用。已知问题：在装有京东 360buyAD 网络过滤的机器上，
-    cloudflared 的边缘发现走 SRV 查询（只读 /etc/resolv.conf，无视 /etc/resolver），会被劫持导致隧道连不上；
-    另外免账号 quick tunnel 还有 Cloudflare 频率限制（429）。</p>
+    <h2>公网入口（隧道）· 备用</h2>
+    <p><b>推荐用 Tailscale 外网访问</b>，本项是拿不到 Tailscale 时的降级通道。
+    「自动」会按 Cloudflare quick tunnel → localhost.run（SSH）→ pinggy（SSH）依次尝试，任一成功即停。
+    已知限制：Cloudflare 免账号通道会被限流（实测 429）；SSH 免费线路的域名每次重启都会变，且带宽有限速。
+    pinggy 在本机网络下 443 端口不可达，通常只有前两条能成。</p>
     <div class="row">
       <span id="tunnel-status" class="badge off">未开启</span>
-      <button id="tunnel-toggle">开启 HTTPS 入口</button>
+      <button id="tunnel-toggle">开启公网入口</button>
+    </div>
+    <div class="row">
+      <label for="tunnel-provider">隧道后端</label>
+      <select id="tunnel-provider"></select>
     </div>
     <div id="tunnel-url"></div>
     <div id="tunnel-error" class="hint" style="color:var(--red)"></div>
-    <p id="tunnel-install" class="hint" hidden>未检测到 cloudflared：请在终端执行 <code>brew install cloudflared</code> 后重试。</p>
+    <p id="tunnel-install" class="hint" hidden>依赖不全：Cloudflare 后端需要 <code>brew install cloudflared</code>；SSH 后端需要系统自带 <code>ssh</code>。</p>
   </div>
 
   <div class="card">
@@ -301,10 +306,28 @@
   function renderTunnel(status) {
     const tunnel = status.tunnel ?? {};
     const badge = $("#tunnel-status");
-    badge.textContent = tunnel.running ? "已开启" : (tunnel.enabled ? "启动中/失败" : "未开启");
+    const providers = tunnel.providers ?? [];
+    const active = providers.find(p => p.id === tunnel.provider);
+    badge.textContent = tunnel.running
+      ? `已开启（${active?.label ?? tunnel.provider ?? "隧道"}）`
+      : (tunnel.enabled ? "启动中/失败" : "未开启");
     badge.className = "badge " + (tunnel.running ? "on" : "off");
-    $("#tunnel-toggle").textContent = tunnel.enabled ? "关闭 HTTPS 入口" : "开启 HTTPS 入口";
-    $("#tunnel-install").hidden = tunnel.installed !== false;
+    $("#tunnel-toggle").textContent = tunnel.enabled ? "关闭公网入口" : "开启公网入口";
+    // 后端下拉：值来自主进程，未就绪的后端置灰但仍可见（说明缺什么）
+    const select = $("#tunnel-provider");
+    const selected = tunnel.selected ?? "auto";
+    select.innerHTML = "";
+    for (const provider of providers) {
+      const option = document.createElement("option");
+      option.value = provider.id;
+      option.textContent = provider.ready ? provider.label : `${provider.label}（未就绪）`;
+      option.selected = provider.id === selected;
+      select.appendChild(option);
+    }
+    select.disabled = tunnel.enabled === true;
+    // 只有当所有非 auto 后端都缺依赖时才提示安装
+    const readyCount = providers.filter(p => p.id !== "auto" && p.ready).length;
+    $("#tunnel-install").hidden = readyCount > 0;
     $("#tunnel-error").textContent = tunnel.error ?? "";
     const box = $("#tunnel-url");
     box.innerHTML = "";
@@ -404,6 +427,14 @@
     catch (error) { $("#tunnel-error").textContent = String(error?.message ?? error); }
     await refresh();
     button.disabled = false;
+  });
+
+  // 切换后端：只落设置，不启停；下一次开启或重启插件时生效
+  $("#tunnel-provider").addEventListener("change", async event => {
+    const provider = event.target.value;
+    try { await bridge("session-command.tunnel", { provider }); }
+    catch (error) { $("#tunnel-error").textContent = String(error?.message ?? error); }
+    await refresh();
   });
 
   refresh();

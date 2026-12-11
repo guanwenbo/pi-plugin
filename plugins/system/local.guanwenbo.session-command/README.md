@@ -34,7 +34,22 @@
 3. 点「生成配对码」，手机打开站点（`http://<地址>:<端口>/`）输入 6 位码完成配对。
 4. **外网访问（推荐）**：Mac 与手机都登录同一 Tailscale 账号；面板把「监听地址」切到
    「仅 Tailscale（100.x）」，手机浏览器打开 `http://100.x.y.z:端口/` 即可，任何网络（4G/5G）都通。
-   Cloudflare Tunnel 为备用方案，见「已知限制」。
+   手机零安装的备选：面板里「公网入口（隧道）」选后端后开启，把生成的 HTTPS 链接发到手机即可
+   （不需要任何账号）。详见下节「公网入口（隧道）」。
+
+## 公网入口（隧道）· 手机零安装的备用通道
+
+面板的「隧道后端」有四档，默认 `自动`：
+
+| 后端 | 依赖 | 说明 |
+|---|---|---|
+| `自动` | — | 按 Cloudflare → localhost.run → pinggy 依次尝试，任一成功即停 |
+| `Cloudflare Tunnel` | `brew install cloudflared` | 免账号 quick tunnel，**会被限流（实测 429 `Tunnelstore request failed`）** |
+| `localhost.run（SSH）` | 系统自带 `ssh` | 免账号，链接形如 `https://<hash>.app.lhr.life`；免费线路有限速，重启即换域名 |
+| `pinggy.io（SSH）` | 系统自带 `ssh` | 免账号，`-p 443`；部分网络下 443 不可达 |
+
+选好后点「开启公网入口」，面板会给出 HTTPS 链接；手机打开该链接输 6 位配对码即可，**无需安装任何 App**。
+域名会随重启变化，长期固定入口仍然推荐 Tailscale。
 
 ## 设置项
 
@@ -82,3 +97,27 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 
 - v0.3.0：会话指挥 / 计划批准 / 截屏 / 通知 / Cloudflare Tunnel / 依赖自动安装 / resolver 网络解锁。
 - v0.4.0：绑地址收口、Host-Origin 校验 + CSRF、配对码与逐设备吊销、工具单次审批、指令幂等。
+- v0.5.0：公网入口改为多后端（Cloudflare / localhost.run / pinggy）+ 自动降级链。
+- v0.5.1：识别 Tailscale Funnel 域名并加入 Host 白名单，把 Funnel 链接直接列进访问地址。
+
+## 公网访问的三种形态（手机零安装优先）
+
+| 形态 | 手机要装什么 | 链接是否固定 | 前置条件 |
+|---|---|---|---|
+| **Tailscale Funnel** | 不装 | ✅ 固定 `https://<host>.<tailnet>.ts.net` | Mac 装 Tailscale 并登录；后台开启 HTTPS Certificates 与 Funnel |
+| SSH 隧道（localhost.run） | 不装 | ❌ 每次重启换域名 | 系统自带 ssh |
+| Cloudflare quick tunnel | 不装 | ❌ 每次重启换域名 | cloudflared；免账号通道常被限流（实测 429） |
+| Tailscale 组网（`http://100.x`） | 必须装 Tailscale | ✅ 固定 | 手机能装 Tailscale |
+
+**Funnel 配置要点**（一次性）：
+
+1. Mac 安装 Tailscale App 并登录（`100.x` 地址可用即可）。
+2. 后台开 HTTPS 证书：<https://login.tailscale.com/admin/dns> → 启用 **HTTPS Certificates**。
+   未开启时 `tailscale cert` 会报 `your Tailscale account does not support getting TLS certs`，Funnel 也会报
+   `Funnel is not enabled on your tailnet`。
+3. 后台开 Funnel：命令 `tailscale funnel --bg <端口>` 会直接打印启用链接。
+4. 发布端口：`tailscale funnel --bg 8790`（插件默认端口），然后
+   `tailscale funnel status` 应显示 `https://<host>.<tailnet>.ts.net` → `proxy http://127.0.0.1:8790`。
+
+Funnel 会把请求的 `Host` 设成 ts.net 域名，插件会自动把本机 Tailscale DNS 名加入 Host 白名单
+（`tailscale status --json` 的 `Self.DNSName`，缓存 5 分钟）；没装/未登录时该逻辑静默跳过，不影响其他入口。

@@ -19,7 +19,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
-const { execFile, spawn } = require("node:child_process");
+const { execFile, spawn, spawnSync } = require("node:child_process");
 
 const COMMAND_ID = "session-command.open";
 const SERVICE_ID = "session-command-service";
@@ -144,6 +144,40 @@ function tailscaleIp() {
   return null;
 }
 
+// ---------- Tailscale Funnel：手机零安装的公网入口 ----------
+// Funnel 由 tailscaled 自己把 127.0.0.1:<port> 反代到 https://<host>.<tailnet>.ts.net，
+// 插件这边只需把这个域名加进 Host 白名单，否则请求会被 DNS-rebinding 防护挡掉。
+
+const TAILSCALE_BIN_CANDIDATES = [
+  "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+  "/opt/homebrew/bin/tailscale",
+  "/usr/local/bin/tailscale",
+  "/usr/bin/tailscale",
+];
+let tsDnsCache = { at: 0, name: null };
+const TS_DNS_TTL_MS = 5 * 60_000;
+
+/** 本机的 <host>.<tailnet>.ts.net；取不到就返回 null（没装/未登录时正常现象） */
+function tailscaleDnsName() {
+  const now = Date.now();
+  if (now - tsDnsCache.at < TS_DNS_TTL_MS) return tsDnsCache.name;
+  let name = null;
+  for (const bin of TAILSCALE_BIN_CANDIDATES) {
+    if (!fs.existsSync(bin)) continue;
+    try {
+      const out = spawnSync(bin, ["status", "--json"], { timeout: 5000, encoding: "utf8" });
+      if (out.status === 0 && out.stdout) {
+        const parsed = JSON.parse(out.stdout);
+        const dns = parsed?.Self?.DNSName;
+        if (typeof dns === "string" && dns) name = dns.replace(/\.$/, "").toLowerCase();
+      }
+    } catch { /* 未登录或 CLI 版本差异，忽略 */ }
+    if (name) break;
+  }
+  tsDnsCache = { at: now, name };
+  return name;
+}
+
 function accessUrls(port) {
   const urls = [];
   const seen = new Set();
@@ -154,7 +188,12 @@ function accessUrls(port) {
     urls.push({ iface, url: `${url}?token=${settings.token}` });
   };
   for (const item of bindCandidates()) push(item.label, "http", `${item.address}:${port}`);
-  if (tunnelInfo.running && tunnelInfo.url) push("Cloudflare Tunnel", "https", tunnelInfo.url.replace(/^https:\/\//, ""));
+  // Funnel：公网 HTTPS 固定域名，手机零安装
+  const funnelHost = tailscaleDnsName();
+  if (funnelHost) push("Tailscale Funnel（公网）", "https", funnelHost);
+  if (tunnelInfo.running && tunnelInfo.url) {
+    push(TUNNEL_LABELS[tunnelInfo.provider] ?? "HTTPS 隧道", "https", tunnelInfo.url.replace(/^https:\/\//, ""));
+  }
   return urls;
 }
 
@@ -220,6 +259,12 @@ function allowedHosts() {
   if (bind) hosts.add(`${bind}:${port}`);
   if (tunnelInfo.running && tunnelInfo.url) {
     try { hosts.add(new URL(tunnelInfo.url).host); } catch { /* ignore */ }
+  }
+  // Tailscale Funnel 的公网域名（走 443，Host 头不带端口）
+  const funnelHost = tailscaleDnsName();
+  if (funnelHost) {
+    hosts.add(funnelHost);
+    hosts.add(`${funnelHost}:443`);
   }
   return hosts;
 }
@@ -785,15 +830,27 @@ async function restartServer() {
   }
 }
 
-// ---------- Cloudflare Tunnel HTTPS 入口 ----------
+// ---------- 公网入口：多隧道后端（Cloudflare / localhost.run / pinggy） ----------
+// Cloudflare 免账号 quick tunnel 会被限流（实测 429），所以这里把 SSH 隧道做成正式的降级链：
+// auto 模式按 cloudflare → localhost.run → pinggy 依次尝试，任一成功即停。
 
 const CLOUDFLARED_CANDIDATES = [
   "/opt/homebrew/bin/cloudflared",
   "/usr/local/bin/cloudflared",
   "/usr/bin/cloudflared",
 ];
+const SSH_CANDIDATES = ["/usr/bin/ssh", "/opt/homebrew/bin/ssh", "/usr/local/bin/ssh"];
+
+const TUNNEL_LABELS = {
+  auto: "自动（依次尝试）",
+  cloudflare: "Cloudflare Tunnel",
+  localhostrun: "localhost.run（SSH）",
+  pinggy: "pinggy.io（SSH）",
+};
+const TUNNEL_AUTO_ORDER = ["cloudflare", "localhostrun", "pinggy"];
+
 let tunnelProc = null;
-let tunnelInfo = { enabled: false, running: false, url: null, error: null };
+let tunnelInfo = { enabled: false, running: false, url: null, error: null, provider: null };
 
 function cloudflaredPath() {
   for (const candidate of CLOUDFLARED_CANDIDATES) {
@@ -802,37 +859,100 @@ function cloudflaredPath() {
   return null;
 }
 
+function sshPath() {
+  for (const candidate of SSH_CANDIDATES) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** 历史设置里没有 tunnelProvider 时按 auto 处理 */
+function tunnelProviderId() {
+  const id = settings.tunnelProvider;
+  return typeof id === "string" && TUNNEL_LABELS[id] ? id : "auto";
+}
+
+function tunnelReady(id) {
+  if (id === "cloudflare") return Boolean(cloudflaredPath());
+  if (id === "localhostrun" || id === "pinggy") return Boolean(sshPath());
+  return true;
+}
+
 function tunnelPublic() {
-  return { ...tunnelInfo, installed: Boolean(cloudflaredPath()) };
+  return {
+    ...tunnelInfo,
+    provider: tunnelInfo.provider ?? tunnelProviderId(),
+    selected: tunnelProviderId(),
+    installed: Boolean(cloudflaredPath()),
+    ssh: Boolean(sshPath()),
+    providers: Object.keys(TUNNEL_LABELS).map(id => ({
+      id,
+      label: TUNNEL_LABELS[id],
+      ready: tunnelReady(id),
+    })),
+  };
 }
 
 function stopTunnel() {
   const proc = tunnelProc;
   tunnelProc = null;
-  tunnelInfo = { enabled: tunnelInfo.enabled, running: false, url: null, error: null };
+  tunnelInfo = { ...tunnelInfo, enabled: tunnelInfo.enabled, running: false, url: null, error: null };
   if (proc) { try { proc.kill("SIGTERM"); } catch { /* already dead */ } }
 }
 
-async function startTunnel() {
+// localhost.run / pinggy 的输出带 ANSI 颜色码，URL 可能被转义序列打断，先剥掉
+const ANSI_PATTERN = /\u001b\[[0-9;]*[A-Za-z]/g;
+
+/** 每种后端的可执行文件、参数与 URL 识别规则 */
+function tunnelSpec(provider, targetHost, port) {
+  if (provider === "cloudflare") {
+    const bin = cloudflaredPath();
+    if (!bin) throw new Error("未安装 cloudflared：请先在终端执行 brew install cloudflared");
+    return {
+      bin,
+      args: ["tunnel", "--url", `http://${targetHost}:${port}`, "--no-autoupdate"],
+      pattern: /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/,
+    };
+  }
+  const bin = sshPath();
+  if (!bin) throw new Error("未找到 ssh 可执行文件");
+  const base = [
+    "-o", "StrictHostKeyChecking=accept-new",
+    "-o", "UserKnownHostsFile=/dev/null",
+    "-o", "ServerAliveInterval=30",
+    "-o", "ServerAliveCountMax=3",
+  ];
+  if (provider === "localhostrun") {
+    return {
+      bin,
+      args: [...base, "-R", `80:${targetHost}:${port}`, "nokey@localhost.run"],
+      pattern: /https:\/\/(?!admin\.)[a-z0-9-]+\.(?:app\.)?lhr\.life/,
+    };
+  }
+  return {
+    bin,
+    args: [...base, "-p", "443", "-R", `0:${targetHost}:${port}`, "a.pinggy.io"],
+    pattern: /https:\/\/[a-z0-9-]+\.(?:free\.)?pinggy\.(?:link|online)/,
+  };
+}
+
+async function launchTunnel(provider) {
   if (tunnelProc) return;
   if (!serverInfo.running) throw new Error("本地服务未运行，无法启动隧道");
-  const bin = cloudflaredPath();
-  if (!bin) throw new Error("未安装 cloudflared：请先在终端执行 brew install cloudflared");
-  tunnelInfo = { enabled: true, running: false, url: null, error: null };
   // 隧道 target 跟随实际绑定地址（绝不写死，也绝不 0.0.0.0）
   const targetHost = serverInfo.bind ?? "127.0.0.1";
-  const proc = spawn(bin, ["tunnel", "--url", `http://${targetHost}:${serverInfo.port}`, "--no-autoupdate"], {
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const spec = tunnelSpec(provider, targetHost, serverInfo.port);
+  tunnelInfo = { enabled: true, running: false, url: null, error: null, provider };
+  const proc = spawn(spec.bin, spec.args, { stdio: ["ignore", "pipe", "pipe"] });
   tunnelProc = proc;
   let output = "";
   const onData = chunk => {
-    output += chunk.toString();
+    output = (output + chunk.toString()).replace(ANSI_PATTERN, "");
     if (output.length > 65536) output = output.slice(-32768);
-    const match = output.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
+    const match = output.match(spec.pattern);
     if (match && tunnelProc === proc && !tunnelInfo.url) {
-      tunnelInfo = { enabled: true, running: true, url: match[0], error: null };
-      log("info", `tunnel up: ${match[0]}`);
+      tunnelInfo = { enabled: true, running: true, url: match[0], error: null, provider };
+      log("info", `tunnel up (${provider}): ${match[0]}`);
     }
   };
   proc.stdout.on("data", onData);
@@ -840,24 +960,50 @@ async function startTunnel() {
   proc.on("error", error => {
     if (tunnelProc !== proc) return;
     tunnelProc = null;
-    tunnelInfo = { enabled: true, running: false, url: null, error: String(error?.message ?? error) };
+    tunnelInfo = { enabled: true, running: false, url: null, provider, error: String(error?.message ?? error) };
   });
   proc.on("exit", code => {
     if (tunnelProc !== proc) return;
     tunnelProc = null;
     const hadUrl = Boolean(tunnelInfo.url);
-    tunnelInfo = { enabled: true, running: false, url: null, error: hadUrl ? "隧道进程已退出，可重新开启" : `cloudflared 退出（code ${code}），请检查网络后重试` };
-    log("error", "tunnel exited", { code });
+    const label = TUNNEL_LABELS[provider] ?? provider;
+    tunnelInfo = {
+      enabled: true,
+      running: false,
+      url: null,
+      provider,
+      error: hadUrl ? `${label} 隧道已退出，可重新开启` : `${label} 退出（code ${code}），请检查网络后重试`,
+    };
+    log("error", "tunnel exited", { provider, code });
   });
   const deadline = Date.now() + 25000;
   while (!tunnelInfo.url && tunnelProc === proc && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 300));
   }
   if (!tunnelInfo.url) {
-    const reason = tunnelInfo.error ?? "等待隧道 URL 超时（网络可能无法访问 Cloudflare）";
+    const reason = tunnelInfo.error ?? `${TUNNEL_LABELS[provider] ?? provider} 等待 URL 超时`;
     stopTunnel();
     throw new Error(reason);
   }
+}
+
+/** forced 为空时用设置里的 provider；auto 会逐级降级，任一成功即返回 */
+async function startTunnel(forced) {
+  const requested = forced && TUNNEL_LABELS[forced] ? forced : tunnelProviderId();
+  const order = requested === "auto" ? TUNNEL_AUTO_ORDER : [requested];
+  const failures = [];
+  for (const provider of order) {
+    try {
+      await launchTunnel(provider);
+      return tunnelPublic();
+    } catch (error) {
+      const message = String(error?.message ?? error);
+      failures.push(`${TUNNEL_LABELS[provider] ?? provider}：${message}`);
+      log("error", `tunnel failed: ${provider}`, message);
+    }
+  }
+  tunnelInfo = { enabled: true, running: false, url: null, provider: requested, error: failures.join("；") };
+  throw new Error(tunnelInfo.error);
 }
 
 // ---------- 网络解锁：/etc/resolver 按域名分流（安全版） ----------
@@ -932,6 +1078,7 @@ function depsStatus() {
   return {
     node: Boolean(nodeBinPath()),
     cloudflared: Boolean(cloudflaredPath()),
+    ssh: Boolean(sshPath()),
     brew: fs.existsSync("/opt/homebrew/bin/brew") || fs.existsSync("/usr/local/bin/brew"),
     installing: depsInstalling,
     lastOutput: depsLastOutput,
@@ -975,6 +1122,7 @@ async function onPanelInvoke(channel, payload = {}) {
       bindCandidates: bindCandidates(),
       port: currentPort(),
       tailscaleIp: tailscaleIp(),
+      funnelHost: tailscaleDnsName(),
       tunnel: tunnelPublic(),
       netfix: await netfixStatus(),
       deps: depsStatus(),
@@ -1028,11 +1176,20 @@ async function onPanelInvoke(channel, payload = {}) {
     return deviceList();
   }
   if (channel === "session-command.tunnel") {
+    // 只切换后端（不改启停）也走这里：带上 provider 且不带 enabled
+    const providerChanged = typeof payload.provider === "string" && TUNNEL_LABELS[payload.provider];
+    if (providerChanged) {
+      await pi.plugin.setSettings({ tunnelProvider: payload.provider });
+      await refreshSettings();
+    }
+    if (payload.enabled === undefined) return tunnelPublic();
     const enabled = payload.enabled === true;
     await pi.plugin.setSettings({ tunnel: enabled });
     await refreshSettings();
     if (enabled) {
-      try { await startTunnel(); }
+      // 已在跑就先停掉，保证切换后端后真的是新后端
+      if (tunnelProc) stopTunnel();
+      try { await startTunnel(providerChanged ? payload.provider : undefined); }
       catch (error) {
         tunnelInfo = { ...tunnelInfo, enabled: true, error: String(error?.message ?? error) };
         throw error;

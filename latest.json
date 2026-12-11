@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T14:39:44.152Z",
+  "generatedAt": "2026-12-11T15:32:44.533Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.4.1",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.4.1.piplug",
-      "sha256": "1b086408b8115f376f527851752d80336db85c87336e1b81b8b703fe66834b3e",
-      "size": 111500,
-      "notes": "v0.4.1：外网主用 Tailscale（100.x），Cloudflare Tunnel 降级为备用并记录 SRV 劫持/429 实测限制"
+      "version": "0.5.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.1.piplug",
+      "sha256": "0254e48bdfbcfb4971787c55e78519c1902185bbf11ecd58804c890b31683919",
+      "size": 121792,
+      "notes": "v0.5.1：公网入口多后端 + 自动降级（Cloudflare → localhost.run → pinggy），并识别 Tailscale Funnel 域名加入 Host 白名单、把固定 ts.net 链接列进访问地址。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
