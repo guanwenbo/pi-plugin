@@ -20,6 +20,7 @@ const newProjectBtn = $("#new-project"), newProjectBox = $("#new-project-box");
 const projectPathInput = $("#project-path"), projectSaveBtn = $("#project-save"), projectCancelBtn = $("#project-cancel");
 const projectError = $("#project-error");
 const restoreHiddenBtn = $("#restore-hidden"), hideSessionBtn = $("#hide-session");
+const newProjectTopBtn = $("#new-project-top");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
 
@@ -692,7 +693,7 @@ function renderModelButton() {
 }
 
 async function openModelPicker() {
-  if (!currentId) return;
+  // 列表页也能打开（新建会话不需要先选中某个会话）
   modelError.hidden = true;
   modelOverlay.hidden = false;
   // 思考强度默认跟随当前会话
@@ -807,6 +808,15 @@ projectSaveBtn.addEventListener("click", async () => {
 });
 
 newSessionBtn.addEventListener("click", () => { openModelPicker(); });
+
+// 列表页的「＋ 新建项目」：打开面板并直接展开路径输入
+newProjectTopBtn.addEventListener("click", () => {
+  openModelPicker().then(() => {
+    newProjectBox.hidden = false;
+    projectError.hidden = true;
+    projectPathInput.focus();
+  });
+});
 
 const THINKING_CHOICES = [
   { value: "", label: "默认" },

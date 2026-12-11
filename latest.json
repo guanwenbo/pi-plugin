@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:47:42.669Z",
+  "generatedAt": "2026-12-11T16:49:19.923Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.13",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.13.piplug",
-      "sha256": "01cf9b2e142dc3bbc220722f9b67669f9548929b9a9ad192b4756f7f5b102aa0",
-      "size": 173061,
-      "notes": "v0.5.13：手机端可隐藏会话（只过滤手机列表，不动数据、零确认），并支持一键恢复已隐藏的会话。删除会话仍需桌面确认，因此未做。"
+      "version": "0.5.14",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.14.piplug",
+      "sha256": "2c1dad3b120527fecae1c40031d969371372767d8e99f2065155f8fa4ec39f99",
+      "size": 173917,
+      "notes": "v0.5.14：列表页并列「＋ 新建会话 / ＋ 新建项目」；新建项目会直接展开路径输入。修掉未选中会话时面板打不开的问题。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

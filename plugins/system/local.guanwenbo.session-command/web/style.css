@@ -243,3 +243,7 @@ main { flex: 1; overflow-y: auto; padding: 12px 12px calc(env(safe-area-inset-bo
   border: 1px solid var(--border); border-radius: 8px;
 }
 .project-row[hidden] { display: none; }
+
+/* 列表页新建入口（v0.5.14） */
+.new-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.new-row > button { flex: 1; }
