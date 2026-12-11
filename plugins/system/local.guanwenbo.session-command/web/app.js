@@ -254,6 +254,7 @@ async function refreshList() {
     const state = await api("/api/state");
     sessions = state.sessions ?? [];
     hiddenCount = Number(state.hiddenCount ?? 0);
+    listEmpty.textContent = "暂无会话";
     restoreHiddenBtn.hidden = hiddenCount === 0;
     restoreHiddenBtn.textContent = `恢复已隐藏的 ${hiddenCount} 个会话`;
     renderList();
@@ -567,6 +568,14 @@ function detailOpenPref() {
 }
 
 applyDetailOpen(detailOpenPref());
+
+// 状态条可点：立即重试，不用等退避
+bootStatus.addEventListener("click", () => {
+  if (bootStatus.hidden) return;
+  bootDelay = 400;
+  bootAttempts = 0;
+  boot();
+});
 
 detailToggle.addEventListener("click", () => {
   const open = detailPanel.hidden;
@@ -1282,9 +1291,10 @@ async function boot() {
     if (String(error?.message ?? error) === "unauthorized") { bootStatus.hidden = true; return; }
     bootAttempts += 1;
     bootStatus.textContent = bootAttempts === 1
-      ? "正在连接服务器…（公网隧道首次访问可能要几秒）"
-      : `连不上服务器，正在重试第 ${bootAttempts} 次…若一直不动，检查手机网络能否解析 ts.net`;
-    bootDelay = Math.min(bootDelay * 2, 8000);
+      ? "正在连接服务器…"
+      : `连不上（第 ${bootAttempts} 次）· 点这里立即重试`;
+    // 首次重试要快，别让人干等
+    bootDelay = bootAttempts === 1 ? 400 : Math.min(bootDelay * 2, 4000);
     setTimeout(boot, bootDelay);
     return;
   }

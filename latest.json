@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:23:14.603Z",
+  "generatedAt": "2026-12-11T17:25:58.985Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.6.8",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.8.piplug",
-      "sha256": "f70213220dfc4518bd16338c4aed494f3d3182b3e175e96ed25b6c0e036bfaa6",
-      "size": 191335,
-      "notes": "v0.6.8：左滑隐藏判定改为屏宽 1/4（原固定 +110px 太远）。"
+      "version": "0.6.9",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.9.piplug",
+      "sha256": "1689868db69b9ef8bd3b6fad0c92f9457044ce731418cca97b240d87f3fce6a2",
+      "size": 191933,
+      "notes": "v0.6.9：修刷新后约 2 秒无响应——列表容器默认可见（显示「正在连接…」），首次重试 400ms，状态条可点立即重试。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

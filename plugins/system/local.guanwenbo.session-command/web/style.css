@@ -287,3 +287,6 @@ main { flex: 1; overflow-y: auto; padding: 12px 12px calc(env(safe-area-inset-bo
   display: flex; align-items: center; justify-content: center;
 }
 .card-wrap.dragging > .card { transition: none; }
+
+/* 首屏状态条可点重试（v0.6.9） */
+#boot-status { cursor: pointer; }
