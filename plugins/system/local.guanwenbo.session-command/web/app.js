@@ -650,24 +650,24 @@ hideSessionBtn.addEventListener("click", async () => {
   await hideSessionById(currentId);
 });
 
-// --- 3) 左滑会话卡片 = 露出「隐藏」按钮（不直接隐藏，避免误触） ---
-const SWIPE_OPEN_X = -88;
+// --- 3) 左滑露出「隐藏」按钮（对齐 iOS swipe action 的手感） ---
+const SWIPE_ACTION_WIDTH = 80;        // 按钮宽度（iOS 约 76-80pt）
+const SWIPE_OPEN_RATIO = 0.45;        // 松手时超过按钮宽度的比例就吸附展开
+const SWIPE_FLICK_VELOCITY = 0.4;     // px/ms，快速轻扫按速度判定方向
+const SWIPE_RUBBER_FACTOR = 0.28;     // 超出边界后的阻尼系数（橡皮筋）
 let swipeState = null;
 let suppressClickUntil = 0;
 
-function closeSwipe(wrap) {
-  if (!wrap) return;
-  const card = wrap.querySelector(".card");
-  if (card) card.style.transform = "";
-  wrap.classList.remove("open");
+function cardOf(wrap) { return wrap?.querySelector(".card") ?? null; }
+
+function setSwipeOffset(wrap, offset) {
+  const card = cardOf(wrap);
+  if (card) card.style.transform = offset ? `translateX(${offset}px)` : "";
+  wrap.classList.toggle("open", offset <= -SWIPE_ACTION_WIDTH / 2);
 }
 
-function openSwipe(wrap) {
-  if (!wrap) return;
-  const card = wrap.querySelector(".card");
-  if (card) card.style.transform = `translateX(${SWIPE_OPEN_X}px)`;
-  wrap.classList.add("open");
-}
+function closeSwipe(wrap) { if (wrap) setSwipeOffset(wrap, 0); }
+function openSwipe(wrap) { if (wrap) setSwipeOffset(wrap, -SWIPE_ACTION_WIDTH); }
 
 function closeAllSwipes(except) {
   for (const wrap of listEl.querySelectorAll(".card-wrap.open")) {
@@ -678,41 +678,80 @@ function closeAllSwipes(except) {
 listEl.addEventListener("touchstart", event => {
   const wrap = event.target.closest?.(".card-wrap");
   if (!wrap) { swipeState = null; return; }
-  const card = wrap.querySelector(".card");
   const touch = event.touches[0];
-  const alreadyOpen = wrap.classList.contains("open");
+  wrap.classList.add("dragging");   // 拖动期间关闭过渡，避免跟手发飘
+  const base = wrap.classList.contains("open") ? -SWIPE_ACTION_WIDTH : 0;
   swipeState = {
-    wrap, card,
-    startX: touch.clientX + (alreadyOpen ? SWIPE_OPEN_X : 0),
-    x: touch.clientX, y: touch.clientY, dx: alreadyOpen ? SWIPE_OPEN_X : 0, dy: 0,
+    wrap,
+    startX: touch.clientX,
+    startY: touch.clientY,
+    base,
+    shift: base,
+    lastX: touch.clientX,
+    lastAt: Date.now(),
+    velocity: 0,
+    locked: null,   // "x" | "y" | null，锁定方向后不再反复判断
   };
 }, { passive: true });
 
 listEl.addEventListener("touchmove", event => {
   if (!swipeState) return;
   const touch = event.touches[0];
-  const dx = touch.clientX - swipeState.x + swipeState.dx;
-  swipeState.dy = touch.clientY - swipeState.y;
-  if (Math.abs(swipeState.dy) > Math.abs(dx)) return;   // 竖向滑动交给页面滚动
-  const shift = Math.min(0, Math.max(SWIPE_OPEN_X - 20, dx));
-  swipeState.shift = shift;
-  swipeState.card.style.transform = `translateX(${shift}px)`;
+  const totalX = touch.clientX - swipeState.startX;
+  const totalY = touch.clientY - swipeState.startY;
+
+  // 方向锁定：先动够 8px 决定这一把是横向还是竖向
+  if (!swipeState.locked && (Math.abs(totalX) > 8 || Math.abs(totalY) > 8)) {
+    swipeState.locked = Math.abs(totalX) > Math.abs(totalY) ? "x" : "y";
+  }
+  if (swipeState.locked !== "x") return;
+
+  const now = Date.now();
+  const dt = now - swipeState.lastAt;
+  if (dt > 0) swipeState.velocity = (touch.clientX - swipeState.lastX) / dt;
+  swipeState.lastX = touch.clientX;
+  swipeState.lastAt = now;
+
+  let target = swipeState.base + totalX;
+  if (target > 0) target = target * SWIPE_RUBBER_FACTOR;                                    // 右拉阻尼
+  else if (target < -SWIPE_ACTION_WIDTH) target = -SWIPE_ACTION_WIDTH
+    + (target + SWIPE_ACTION_WIDTH) * SWIPE_RUBBER_FACTOR;                                  // 超过按钮宽度的阻尼
+  swipeState.shift = target;
+  setSwipeOffset(swipeState.wrap, Math.round(target));
 }, { passive: true });
 
 listEl.addEventListener("touchend", () => {
   const current = swipeState;
   swipeState = null;
   if (!current) return;
-  const dx = current.shift ?? 0;
-  const moved = Math.abs(current.dy) > 12 || Math.abs(dx) > 12;
+  current.wrap.classList.remove("dragging");
+  if (current.locked !== "x") return;
+  const moved = Math.abs(current.shift - current.base) > 8;
   if (moved) suppressClickUntil = Date.now() + 350;
-  if (dx <= SWIPE_OPEN_X / 2) {
+
+  const shifted = Math.abs(current.shift - current.base);
+  const threshold = SWIPE_ACTION_WIDTH * SWIPE_OPEN_RATIO;
+  const wasOpen = current.base !== 0;
+  let shouldOpen;
+  if (current.velocity < -SWIPE_FLICK_VELOCITY) shouldOpen = true;        // 快速左扫 → 打开
+  else if (current.velocity > SWIPE_FLICK_VELOCITY) shouldOpen = false;   // 快速右扫 → 收起
+  else if (wasOpen) shouldOpen = shifted < threshold;                     // 已开：右移不足阈值就保持
+  else shouldOpen = shifted >= threshold;                                 // 已关：左移够阈值才打开
+
+  if (shouldOpen) {
     closeAllSwipes(current.wrap);
     openSwipe(current.wrap);
+    if (navigator.vibrate) { try { navigator.vibrate(8); } catch { /* 忽略 */ } }   // Android 轻触反馈
   } else {
     closeSwipe(current.wrap);
   }
 });
+
+// 点列表外任意处收起已滑开的行（对齐 iOS：点空白收起）
+document.addEventListener("click", event => {
+  if (event.target.closest?.(".card-wrap")) return;
+  closeAllSwipes(null);
+}, true);
 
 // --- 4) 列表下拉刷新 ---
 let pullState = null;
