@@ -99,6 +99,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 - v0.4.0：绑地址收口、Host-Origin 校验 + CSRF、配对码与逐设备吊销、工具单次审批、指令幂等。
 - v0.5.0：公网入口改为多后端（Cloudflare / localhost.run / pinggy）+ 自动降级链。
 - v0.5.1：识别 Tailscale Funnel 域名并加入 Host 白名单，把 Funnel 链接直接列进访问地址。
+- v0.5.2：手机端断线自愈——SSE 按 1→10s 退避自动重连，重连后补一次刷新；启动失败按 1→8s 退避重试，
+  修掉 PI-Desktop 重启后页面卡死、必须手动刷新的问题。
 
 ## 公网访问的三种形态（手机零安装优先）
 

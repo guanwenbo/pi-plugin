@@ -475,14 +475,28 @@ promptEl.addEventListener("input", () => {
 
 // ---------- SSE ----------
 let sseSource = null;
+let sseRetryTimer = null;
+let sseDelay = 1000;
 
 function connectSse() {
+  clearTimeout(sseRetryTimer);
   sseSource?.close();
   const query = legacyToken && !getCookie("sc_session") ? `?token=${encodeURIComponent(legacyToken)}` : "";
   const source = new EventSource(`/api/events${query}`);
   sseSource = source;
-  source.onopen = () => { connEl.className = "conn on"; };
-  source.onerror = () => { connEl.className = "conn off"; };
+  source.onopen = () => {
+    connEl.className = "conn on";
+    sseDelay = 1000;
+    // 重连成功后补一次刷新，补上断线期间错过的回合结束信号
+    if (currentId) refreshDetail(); else refreshList();
+  };
+  source.onerror = () => {
+    connEl.className = "conn off";
+    // EventSource 遇到 4xx 会永久放弃重连（PI-Desktop 重启期间就是这样），这里自己接管
+    source.close();
+    sseRetryTimer = setTimeout(connectSse, sseDelay);
+    sseDelay = Math.min(sseDelay * 2, 10000);
+  };
   source.onmessage = event => {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
@@ -507,12 +521,19 @@ async function loadSessionInfo() {
   return info;
 }
 
+let bootDelay = 1000;
+
 async function boot() {
   try {
     await loadSessionInfo();
-  } catch {
-    return; // api() 内部已切到配对界面
+  } catch (error) {
+    // 401 时 api() 已切到配对界面，重试没有意义；其余（宿主重启中服务不可达）按退避重试
+    if (String(error?.message ?? error) === "unauthorized") return;
+    bootDelay = Math.min(bootDelay * 2, 8000);
+    setTimeout(boot, bootDelay);
+    return;
   }
+  bootDelay = 1000;
   pairView.hidden = true;
   listView.hidden = false;
   titleEl.textContent = "会话指挥中心";
