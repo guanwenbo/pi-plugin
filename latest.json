@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:20:30.282Z",
+  "generatedAt": "2026-12-11T17:23:14.603Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.6.7",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.7.piplug",
-      "sha256": "7fe0e416ab6c773b51fd6648c1effe0f363523d3f4e305fd2b87c2458ec9274e",
-      "size": 191147,
-      "notes": "v0.6.7：左滑改为 iOS full swipe——按钮渐进露出、红色区域随滑变宽，滑到底直接整条滑走并隐藏，不用再点按钮。"
+      "version": "0.6.8",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.8.piplug",
+      "sha256": "f70213220dfc4518bd16338c4aed494f3d3182b3e175e96ed25b6c0e036bfaa6",
+      "size": 191335,
+      "notes": "v0.6.8：左滑隐藏判定改为屏宽 1/4（原固定 +110px 太远）。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

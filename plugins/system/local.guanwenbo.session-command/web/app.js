@@ -655,7 +655,7 @@ const SWIPE_ACTION_WIDTH = 72;        // 按钮宽度（收窄，更易滑出）
 const SWIPE_OPEN_RATIO = 0.3;         // 松手时超过按钮宽度的比例就吸附展开（越低越灵敏）
 const SWIPE_FLICK_VELOCITY = 0.3;     // px/ms，快速轻扫按速度判定方向
 const SWIPE_RUBBER_FACTOR = 0.28;     // 超出边界后的阻尼系数（橡皮筋）
-const SWIPE_COMMIT_EXTRA = 110;       // 按钮全露出后再多滑这么远，松手即隐藏（iOS full swipe）
+const SWIPE_COMMIT_RATIO = 0.25;      // 滑出屏幕宽度的 1/4 就隐藏（iOS full swipe）
 const SWIPE_DRAG_DAMPING = 0.9;       // 超过按钮宽度后继续拖动的跟手系数
 let swipeState = null;
 let suppressClickUntil = 0;
@@ -767,8 +767,8 @@ function flingHide(wrap, sessionId) {
 function decideSwipeSnap(current) {
   const shifted = Math.abs(current.shift - current.base);
 
-  // full swipe：按钮全露出后还继续左推（或快速甩出）→ 整条滑走并隐藏
-  const commitDistance = SWIPE_ACTION_WIDTH + SWIPE_COMMIT_EXTRA;
+  // full swipe：滑出约 1/4 屏宽就隐藏（不低于按钮宽度 + 一点余量）
+  const commitDistance = Math.max(SWIPE_ACTION_WIDTH + 16, Math.round(window.innerWidth * SWIPE_COMMIT_RATIO));
   const pastAction = current.shift <= -SWIPE_ACTION_WIDTH;
   const shouldCommit = current.shift <= -commitDistance
     || (pastAction && current.velocity < -0.5);
