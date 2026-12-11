@@ -130,6 +130,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   失败放回队首不丢），顶部显示「⏳ 正在处理 · 已 N 秒 · 排队 M 条」；`/api/session` 附带 `status`
 - v0.6.1：修「列表里点会话有时进不去」。原因两个：① 左滑手势对**任何**触摸都设置了 400ms
   点击抑制；② 列表每 3 秒被 SSE tick 重建，逐卡片绑定会在手指按下/抬起之间失效。
+- v0.6.2：详情页头部改为可折叠——一行摘要（状态徽标 + 项目路径）+ ▸/▾，
+  点开展开「模型 / 看屏幕 / 隐藏」，折叠状态记在 localStorage；「加载更早消息」留在面板外。
   改为事件委托 + 内容未变时不重建 DOM（仅在真的拖动时才抑制点击）。
   （含 `isRunning`），此前详情页永远显示「空闲」，看不出是否卡住。
   的 `projectId` 会被宿主忽略、`project/set` 也不影响新建会话归属。

@@ -47,9 +47,14 @@
 </main>
 
 <main id="detail-view" hidden>
-  <div id="detail-meta" class="meta"></div>
-  <div class="model-bar"><button id="model-btn" class="ghost small" type="button">模型</button></div>
-  <div class="meta-actions"><button id="shot" class="ghost small">📷 看屏幕</button><button id="hide-session" class="ghost small" type="button">隐藏</button></div>
+  <button id="detail-toggle" class="detail-toggle" type="button" aria-expanded="false">
+    <span id="detail-meta" class="meta"></span>
+    <span id="detail-caret" class="detail-caret">▸</span>
+  </button>
+  <div id="detail-panel" class="detail-panel" hidden>
+    <div class="model-bar"><button id="model-btn" class="ghost small" type="button">模型</button></div>
+    <div class="meta-actions"><button id="shot" class="ghost small">📷 看屏幕</button><button id="hide-session" class="ghost small" type="button">隐藏</button></div>
+  </div>
   <button id="load-earlier" class="ghost" hidden>加载更早消息</button>
   <div id="messages" class="messages"></div>
   <div id="tools" class="tools"></div>

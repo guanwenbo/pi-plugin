@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:02:59.432Z",
+  "generatedAt": "2026-12-11T17:05:28.688Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.6.1",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.1.piplug",
-      "sha256": "ff8af83c2658c5035ffec8cc3b0e06e7ada34846612413adda6297414ae1234c",
-      "size": 181940,
-      "notes": "v0.6.1：修「列表里点会话有时进不去」——左滑手势不再吞普通点击，列表改用事件委托且内容未变不重建 DOM。"
+      "version": "0.6.2",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.2.piplug",
+      "sha256": "7f7a5162d04eb47f3bac63588d753fb8966f5b31e95cb7a0dfd210f7fbb8bcdc",
+      "size": 183824,
+      "notes": "v0.6.2：会话详情页头部改为可折叠（一行摘要 + 箭头，点开显示模型/看屏幕/隐藏），默认收起，状态记忆。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

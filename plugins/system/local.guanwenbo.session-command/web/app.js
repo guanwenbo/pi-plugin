@@ -21,6 +21,7 @@ const projectPathInput = $("#project-path"), projectSaveBtn = $("#project-save")
 const projectError = $("#project-error");
 const restoreHiddenBtn = $("#restore-hidden"), hideSessionBtn = $("#hide-session");
 const turnStateEl = $("#turn-state"), queueChipsEl = $("#queue-chips");
+const detailToggle = $("#detail-toggle"), detailPanel = $("#detail-panel"), detailCaret = $("#detail-caret");
 const newProjectTopBtn = $("#new-project-top");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
@@ -538,6 +539,27 @@ listEl.addEventListener("click", event => {
   if (!card) return;
   if (Date.now() < suppressClickUntil) return;
   openDetail(card.dataset.id);
+});
+
+// 详情页头部折叠：默认收起，省出聊天区域；状态记住
+const DETAIL_OPEN_KEY = "sc-detail-open";
+
+function applyDetailOpen(open) {
+  detailPanel.hidden = !open;
+  detailCaret.textContent = open ? "▾" : "▸";
+  detailToggle.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function detailOpenPref() {
+  try { return localStorage.getItem(DETAIL_OPEN_KEY) === "1"; } catch { return false; }
+}
+
+applyDetailOpen(detailOpenPref());
+
+detailToggle.addEventListener("click", () => {
+  const open = detailPanel.hidden;
+  applyDetailOpen(open);
+  try { localStorage.setItem(DETAIL_OPEN_KEY, open ? "1" : "0"); } catch { /* 忽略 */ }
 });
 
 // ---------- 附件上传 ----------
