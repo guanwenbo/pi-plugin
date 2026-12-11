@@ -208,10 +208,13 @@ function latestAt(items) {
 function cardHtml(s) {
   const st = statusOf(s.status);
   const planBadge = (s.plans ?? []).length ? '<span class="badge waiting">待批准</span>' : "";
-  return `<button class="card" data-id="${esc(s.id)}">
-      <div class="card-top"><span class="card-title">${esc(s.title)}</span>${planBadge}<span class="badge ${st.key}">${esc(st.label)}</span></div>
-      <div class="card-sub">${esc(timeAgo(s.updatedAt))}</div>
-    </button>`;
+  return `<div class="card-wrap" data-id="${esc(s.id)}">
+      <button class="card-action" type="button" data-action="hide">隐藏</button>
+      <button class="card" data-id="${esc(s.id)}">
+        <div class="card-top"><span class="card-title">${esc(s.title)}</span>${planBadge}<span class="badge ${st.key}">${esc(st.label)}</span></div>
+        <div class="card-sub">${esc(timeAgo(s.updatedAt))}</div>
+      </button>
+    </div>`;
 }
 
 let lastListHtml = "";
@@ -535,9 +538,18 @@ listEl.addEventListener("click", event => {
     renderList();
     return;
   }
+  const action = event.target.closest?.(".card-action");
+  if (action) {
+    const wrap = action.closest(".card-wrap");
+    const id = wrap?.dataset.id;
+    if (id) hideSessionById(id);
+    return;
+  }
   const card = event.target.closest?.(".card");
   if (!card) return;
   if (Date.now() < suppressClickUntil) return;
+  const wrap = card.closest(".card-wrap");
+  if (wrap?.classList.contains("open")) { closeSwipe(wrap); return; }   // 已滑开时先收起
   openDetail(card.dataset.id);
 });
 
@@ -638,40 +650,68 @@ hideSessionBtn.addEventListener("click", async () => {
   await hideSessionById(currentId);
 });
 
-// --- 3) 左滑会话卡片 = 隐藏 ---
+// --- 3) 左滑会话卡片 = 露出「隐藏」按钮（不直接隐藏，避免误触） ---
+const SWIPE_OPEN_X = -88;
 let swipeState = null;
 let suppressClickUntil = 0;
 
+function closeSwipe(wrap) {
+  if (!wrap) return;
+  const card = wrap.querySelector(".card");
+  if (card) card.style.transform = "";
+  wrap.classList.remove("open");
+}
+
+function openSwipe(wrap) {
+  if (!wrap) return;
+  const card = wrap.querySelector(".card");
+  if (card) card.style.transform = `translateX(${SWIPE_OPEN_X}px)`;
+  wrap.classList.add("open");
+}
+
+function closeAllSwipes(except) {
+  for (const wrap of listEl.querySelectorAll(".card-wrap.open")) {
+    if (wrap !== except) closeSwipe(wrap);
+  }
+}
+
 listEl.addEventListener("touchstart", event => {
-  const card = event.target.closest?.(".card");
-  if (!card) { swipeState = null; return; }
+  const wrap = event.target.closest?.(".card-wrap");
+  if (!wrap) { swipeState = null; return; }
+  const card = wrap.querySelector(".card");
   const touch = event.touches[0];
-  swipeState = { id: card.dataset.id, card, x: touch.clientX, y: touch.clientY, dx: 0, dy: 0 };
+  const alreadyOpen = wrap.classList.contains("open");
+  swipeState = {
+    wrap, card,
+    startX: touch.clientX + (alreadyOpen ? SWIPE_OPEN_X : 0),
+    x: touch.clientX, y: touch.clientY, dx: alreadyOpen ? SWIPE_OPEN_X : 0, dy: 0,
+  };
 }, { passive: true });
 
 listEl.addEventListener("touchmove", event => {
   if (!swipeState) return;
   const touch = event.touches[0];
-  swipeState.dx = touch.clientX - swipeState.x;
+  const dx = touch.clientX - swipeState.x + swipeState.dx;
   swipeState.dy = touch.clientY - swipeState.y;
-  if (swipeState.dx < 0 && Math.abs(swipeState.dy) < 40) {
-    const shift = Math.max(swipeState.dx, -96);
-    swipeState.card.style.transform = `translateX(${shift}px)`;
-    swipeState.card.style.opacity = String(Math.max(0.5, 1 + shift / 200));
-  }
+  if (Math.abs(swipeState.dy) > Math.abs(dx)) return;   // 竖向滑动交给页面滚动
+  const shift = Math.min(0, Math.max(SWIPE_OPEN_X - 20, dx));
+  swipeState.shift = shift;
+  swipeState.card.style.transform = `translateX(${shift}px)`;
 }, { passive: true });
 
 listEl.addEventListener("touchend", () => {
   const current = swipeState;
   swipeState = null;
   if (!current) return;
-  current.card.style.transform = "";
-  current.card.style.opacity = "";
-  const isLeftSwipe = current.dx < -70 && Math.abs(current.dy) < 60;
-  // 只有真的拖动过才抑制点击；普通点按（含手指轻微抖动）必须照常进详情
-  const moved = Math.abs(current.dx) > 12 || Math.abs(current.dy) > 12;
+  const dx = current.shift ?? 0;
+  const moved = Math.abs(current.dy) > 12 || Math.abs(dx) > 12;
   if (moved) suppressClickUntil = Date.now() + 350;
-  if (isLeftSwipe && current.id) hideSessionById(current.id);
+  if (dx <= SWIPE_OPEN_X / 2) {
+    closeAllSwipes(current.wrap);
+    openSwipe(current.wrap);
+  } else {
+    closeSwipe(current.wrap);
+  }
 });
 
 // --- 4) 列表下拉刷新 ---

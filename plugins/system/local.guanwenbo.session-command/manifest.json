@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.session-command",
   "name": "会话指挥中心",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "手机远程指挥 PI-Desktop 会话：实时进度面板、下指令、叫停。本地 HTTP+SSE 服务，token 鉴权，配合 Tailscale 外网可用。",
   "main": "main.js",
   "ui": {
