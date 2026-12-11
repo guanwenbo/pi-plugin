@@ -46,8 +46,12 @@
   <div id="tools" class="tools"></div>
   <div id="plans" class="plans"></div>
   <form id="composer">
+    <div id="attach-chips" class="chips" hidden></div>
     <textarea id="prompt" rows="1" placeholder="给这个会话下指令…" enterkeyhint="send"></textarea>
+    <input id="file-input" type="file" multiple hidden
+           accept="image/*,application/pdf,.txt,.md,.csv,.json,.log,.yaml,.yml,.zip" />
     <div class="composer-btns">
+      <button type="button" id="attach" class="ghost small">📎 附件</button>
       <button type="button" id="abort" class="danger">停止</button>
       <button type="submit" id="send" class="primary">发送</button>
     </div>

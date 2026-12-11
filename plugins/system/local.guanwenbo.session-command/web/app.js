@@ -7,6 +7,7 @@ const listView = $("#list-view"), detailView = $("#detail-view"), pairView = $("
 const messagesEl = $("#messages"), metaEl = $("#detail-meta");
 const titleEl = $("#title"), backBtn = $("#back"), connEl = $("#conn");
 const composer = $("#composer"), promptEl = $("#prompt");
+const attachBtn = $("#attach"), fileInput = $("#file-input"), chipsEl = $("#attach-chips");
 const sendBtn = $("#send"), abortBtn = $("#abort"), earlierBtn = $("#load-earlier");
 const toastEl = $("#toast"), plansEl = $("#plans"), toolsEl = $("#tools"), bellBtn = $("#bell");
 const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot-img");
@@ -27,6 +28,7 @@ let stickToBottom = true;
 let plansKey = "";
 let toolsKey = "";
 let sessions = [];
+let pendingAttachments = [];
 
 // 旧链接兼容：?token= 仍然接受（过渡期），保留在 localStorage 兜底
 const url = new URL(location.href);
@@ -487,14 +489,89 @@ function updateBell() {
 }
 
 // ---------- 下指令 / 停止 ----------
+// ---------- 附件上传 ----------
+function humanSize(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+}
+
+function renderChips() {
+  chipsEl.hidden = pendingAttachments.length === 0;
+  chipsEl.innerHTML = "";
+  pendingAttachments.forEach((item, index) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = `${item.kind === "image" ? "🖼" : "📄"} ${item.name}${item.size ? ` (${humanSize(item.size)})` : ""}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "移除附件");
+    remove.addEventListener("click", () => {
+      pendingAttachments.splice(index, 1);
+      renderChips();
+    });
+    chip.appendChild(remove);
+    chipsEl.appendChild(chip);
+  });
+}
+
+async function uploadOne(file) {
+  // 原始字节流上传：Content-Type 用文件自身类型，文件名走自定 header
+  const params = new URLSearchParams();
+  if (legacyToken && !getCookie("sc_session")) params.set("token", legacyToken);
+  if (currentId) params.set("id", currentId);
+  const query = params.toString();
+  const target = query ? `/api/upload?${query}` : "/api/upload";
+  const res = await fetch(target, {
+    method: "POST",
+    headers: {
+      "Content-Type": file.type || "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name || "file"),
+      ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+    },
+    body: file,
+    credentials: "same-origin",
+  });
+  if (res.status === 401) { showPairing(); throw new Error("unauthorized"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `上传失败 HTTP ${res.status}`);
+  return body.attachment;
+}
+
+attachBtn.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", async () => {
+  const files = [...(fileInput.files ?? [])];
+  fileInput.value = "";
+  if (!files.length) return;
+  attachBtn.disabled = true;
+  try {
+    for (const file of files) {
+      attachBtn.textContent = `上传中 ${file.name.slice(0, 12)}…`;
+      const attachment = await uploadOne(file);
+      if (attachment) pendingAttachments.push(attachment);
+    }
+    toast(`已添加 ${files.length} 个附件`);
+  } catch (error) {
+    toast(`附件上传失败：${error.message}`);
+  } finally {
+    attachBtn.disabled = false;
+    attachBtn.textContent = "📎 附件";
+    renderChips();
+  }
+});
+
 composer.addEventListener("submit", async event => {
   event.preventDefault();
   const content = promptEl.value.trim();
-  if (!content || !currentId) return;
+  if ((!content && !pendingAttachments.length) || !currentId) return;
   // 立刻清空输入框并给出「发送中」，避免手机端看起来毫无反应
   promptEl.value = "";
   promptEl.style.height = "auto";
   const restore = content;
+  const carried = pendingAttachments.slice();
   sendBtn.disabled = true;
   sendBtn.textContent = "发送中…";
   // 幂等键：本次发送唯一，重试同一个键不会下发两条
@@ -503,10 +580,13 @@ composer.addEventListener("submit", async event => {
     await api("/api/prompt", {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: JSON.stringify({ id: currentId, content }),
+      body: JSON.stringify({ id: currentId, content, attachments: carried }),
     });
     stickToBottom = true;
-    toast("已发送");
+    // 附件已随本次下发，清空待发列表
+    pendingAttachments = [];
+    renderChips();
+    toast(carried.length ? `已发送（含 ${carried.length} 个附件）` : "已发送");
     refreshDetail();
     // 宿主落库到消息可见有延迟，补两次刷新，免得要手动下拉
     setTimeout(() => { if (currentId) refreshDetail(); }, 1200);

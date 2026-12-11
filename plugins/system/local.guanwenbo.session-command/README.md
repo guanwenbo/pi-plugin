@@ -112,6 +112,9 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 - v0.5.6：新增「公网入口」设置项（`extraHosts`）——把自建反代/中转的地址（如 `47.93.179.53:8443`）
   加入 Host 白名单并列入访问链接。国内自建中转实测 50-80ms，Funnel 为 3-6s。
 - v0.5.7：README 增加「多宿主机：每台机器一个公网端口」——含 ECS 反代块一键命令、macOS launchd 模板、验证与排查对照。
+- v0.5.8：手机端可上传文件/图片。`POST /api/upload` 把字节流写进该会话的 **scratch 目录**
+  （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
+  再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。
 
 ## 公网访问的三种形态（手机零安装优先）
 
@@ -246,3 +249,13 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/
 | `502` 或空响应 | 隧道没连上：ECS 上 `ss -lntp \| grep <端口>` 看不到 sshd 监听 |
 | 连接超时 | 阿里云安全组没放通该端口 |
 | 页面正常但接口 401 | 该宿主机上还没配对，用它的配对码重新配对 |
+
+## 手机上传附件（图片 / 文件）
+
+手机端输入框上方的「📎 附件」可多选图片或文件，选完先上传、再随下一条指令一起发出。
+
+- 落盘位置：`<数据目录>/scratch/<会话 id>/session-command-uploads/<uuid>.<ext>`
+  必须在该会话目录内，否则宿主会报 `Attachment path is outside the session roots`
+- 下发白名单：只有本进程刚上传过的路径才会传给宿主（内存 Set），不接受的路径直接丢弃
+- 限制：单文件 20MB、单次最多 6 个；宿主对图片另有约 10MB 的图像内联上限
+- 失败不丢内容：上传失败会 toast 提示；发送失败会把文字还原、附件保留在待发列表

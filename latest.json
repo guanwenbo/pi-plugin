@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:30:17.704Z",
+  "generatedAt": "2026-12-11T16:34:01.670Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.7",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.7.piplug",
-      "sha256": "eb9e28fa5cbd6477b429e3dec680f106b22d3b3e6290fc773fee6906a3e2c1b4",
-      "size": 146769,
-      "notes": "v0.5.7：README 新增「多宿主机：每台机器一个公网端口」，含 ECS nginx 反代块一键命令、macOS launchd 隧道模板、验证步骤与排查对照表。"
+      "version": "0.5.8",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.8.piplug",
+      "sha256": "b4ed88d770bf42724179bfca1423e5cce9351366f9afeb2201b05b453de0535d",
+      "size": 155859,
+      "notes": "v0.5.8：手机端可上传图片/文件。新增 POST /api/upload（写入该会话 scratch 目录，宿主只接受会话目录内的附件），随指令通过 agent/prompt 的 attachments 下发；单文件 20MB、单次最多 6 个。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

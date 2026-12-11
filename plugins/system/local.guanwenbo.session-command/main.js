@@ -29,6 +29,24 @@ const MAX_PROMPT_CHARS = 65536;
 const PLAN_POLL_MS = 8000;
 const WEB_DIR = path.join(__dirname, "web");
 
+// 手机上传的附件：宿主只接受「会话 scratch / attachments / 项目目录」内的路径，
+// 所以先向宿主问出该会话的 scratch 目录，再落盘；下发时只放行本进程写过的文件。
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const uploadedFiles = new Set();
+
+async function sessionScratchDir(sessionId) {
+  for (const args of [[{ sessionId }], [{ id: sessionId }], [sessionId]]) {
+    try {
+      const result = await invoke("session/getScratchPath", args);
+      const dir = result?.path ?? result?.scratchPath ?? (typeof result === "string" ? result : null);
+      if (typeof dir === "string" && dir) return dir;
+    } catch (error) {
+      log("error", "session/getScratchPath failed", String(error?.message ?? error));
+    }
+  }
+  return null;
+}
+
 // 配对与设备（对齐上游 LAN WebUI 的取值）
 const CODE_TTL_MS = 5 * 60_000;
 const CODE_ATTEMPTS = 5;
@@ -695,13 +713,87 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // 手机上传：原始字节流落盘，返回宿主附件结构需要的 path
+  if (req.method === "POST" && url.pathname === "/api/upload") {
+    let name = "file";
+    try { name = decodeURIComponent(String(req.headers["x-file-name"] ?? "file")); } catch { /* 保留原名 */ }
+    name = path.basename(name).replace(/[\u0000-\u001f]/g, "").slice(0, 120) || "file";
+    const mimeType = String(req.headers["content-type"] ?? "application/octet-stream").toLowerCase().slice(0, 120);
+    const ext = (path.extname(name).match(/^\.[a-z0-9]{1,10}$/i) ?? [""])[0].toLowerCase();
+    // 宿主只接受会话目录内的附件路径，所以落到该会话的 scratch 目录
+    const sessionId = url.searchParams.get("id") ?? String(req.headers["x-session-id"] ?? "");
+    if (!sessionId) { req.resume(); sendJson(res, 400, { error: "missing session id" }); return; }
+    const scratch = await sessionScratchDir(sessionId);
+    if (!scratch) { req.resume(); sendJson(res, 502, { error: "无法获取会话 scratch 目录" }); return; }
+    const dir = path.join(scratch, "session-command-uploads");
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { /* 写文件时再报错 */ }
+    const target = path.join(dir, `${crypto.randomUUID()}${ext}`);
+    const out = fs.createWriteStream(target);
+    let size = 0;
+    let failed = false;
+    req.on("data", chunk => {
+      if (failed) return;
+      size += chunk.length;
+      if (size > MAX_UPLOAD_BYTES) {
+        failed = true;
+        out.destroy();
+        fs.unlink(target, () => {});
+        sendJson(res, 413, { error: `文件超过 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB 上限` });
+        req.destroy();
+        return;
+      }
+      out.write(chunk);
+    });
+    req.on("end", () => {
+      if (failed) return;
+      out.end(() => {
+        uploadedFiles.add(target);
+        if (uploadedFiles.size > 500) uploadedFiles.delete(uploadedFiles.values().next().value);
+        sendJson(res, 200, {
+          ok: true,
+          attachment: {
+            path: target,
+            name,
+            kind: mimeType.startsWith("image/") ? "image" : "file",
+            mimeType,
+            size,
+          },
+        });
+      });
+    });
+    req.on("error", () => {
+      if (failed) return;
+      failed = true;
+      out.destroy();
+      try { sendJson(res, 400, { error: "上传中断" }); } catch { /* already closed */ }
+    });
+    return;
+  }
+
   if (req.method === "POST" && url.pathname === "/api/prompt") {
     let body;
     try { body = await readBody(req); }
     catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
     const id = typeof body.id === "string" ? body.id : "";
     const content = typeof body.content === "string" ? body.content.trim() : "";
-    if (!id || !content) { sendJson(res, 400, { error: "missing id/content" }); return; }
+    // 附件：只接受本插件上传目录下的文件，避免变成任意文件读取
+    const attachments = [];
+    if (Array.isArray(body.attachments)) {
+      for (const item of body.attachments.slice(0, 6)) {
+        if (!item || typeof item.path !== "string") continue;
+        const resolved = path.resolve(item.path);
+        // 只放行本进程刚上传过的文件，避免把任意路径递给宿主
+        if (!uploadedFiles.has(resolved)) continue;
+        attachments.push({
+          path: resolved,
+          name: typeof item.name === "string" ? item.name.slice(0, 120) : path.basename(resolved),
+          kind: item.kind === "image" ? "image" : "file",
+          ...(typeof item.mimeType === "string" ? { mimeType: item.mimeType.slice(0, 120) } : {}),
+          ...(typeof item.size === "number" ? { size: item.size } : {}),
+        });
+      }
+    }
+    if (!id || (!content && !attachments.length)) { sendJson(res, 400, { error: "missing id/content" }); return; }
     if (content.length > MAX_PROMPT_CHARS) { sendJson(res, 400, { error: "content too long" }); return; }
 
     // 幂等：同一 key 只真正下发一次（手机网络差时连点两次不会发两条）
@@ -717,7 +809,9 @@ async function handleApi(req, res, url) {
     }
 
     const task = (async () => {
-      const result = await invoke("agent/prompt", [{ sessionId: id, content }]);
+      const request = { sessionId: id, content };
+      if (attachments.length) request.attachments = attachments;
+      const result = await invoke("agent/prompt", [request]);
       log("info", `prompt -> ${id} (${content.length} chars)`);
       broadcast({ type: "refresh", scope: "session", id, ts: Date.now() });
       return { ok: true, turnId: result?.turnId ?? null };
