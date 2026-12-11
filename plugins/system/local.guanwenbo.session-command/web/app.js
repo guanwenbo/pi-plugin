@@ -543,6 +543,7 @@ async function uploadOne(file) {
 
 // 配对续期：续一次把到期时间推后一个完整周期（30 天）
 pairRenew.addEventListener("click", async () => {
+  if (pairRenew.dataset.mode === "pair") { showPairing(); return; }
   pairRenew.disabled = true;
   try {
     const result = await api("/api/device/renew", { method: "POST" });
@@ -760,10 +761,19 @@ let deviceExpiresAt = null;
 let deviceValidDays = null;
 
 function renderPairBar() {
+  // 旧 token 链接没有配对记录：没有有效期也不能续期，明确告诉用户该怎么办
+  if (authKind === "legacy") {
+    pairBar.hidden = false;
+    pairText.textContent = "当前是旧 token 链接：没有有效期、不能续期";
+    pairRenew.textContent = "用配对码重新配对";
+    pairRenew.dataset.mode = "pair";
+    return;
+  }
   const isDevice = authKind === "device" && deviceValidDays !== null;
   pairBar.hidden = !isDevice;
   if (!isDevice) return;
   pairText.textContent = `本机配对有效：还剩 ${deviceValidDays} 天`;
+  pairRenew.dataset.mode = "renew";
   // 快到期时才提醒续期（7 天内），平时按钮保留可用
   pairRenew.textContent = deviceValidDays <= 7 ? "续期（即将过期）" : "续期";
 }
