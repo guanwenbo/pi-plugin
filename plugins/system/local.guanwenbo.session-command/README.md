@@ -118,6 +118,9 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 - v0.5.10：旧 token 链接时明确提示「没有有效期、不能续期」，并给「用配对码重新配对」入口。
 - v0.5.11：新建会话可选**思考强度**（默认 / 关 / 极低 / 低 / 中 / 高 / 很高 / 最大），
   随 `session/create` 的 `thinkingLevel` 下发；当前会话未支持的档位弱化显示，最终由宿主按目标模型校验。
+- v0.5.12：手机端可**新建会话与项目**。列表页「＋ 新建会话」→ 选项目 / 模型 / 思考强度；
+  「＋新项目」填 Mac 绝对路径即建立。项目绑定必须用 `session/moveProject`——实测 `session/create`
+  的 `projectId` 会被宿主忽略、`project/set` 也不影响新建会话归属。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。
 
@@ -272,3 +275,12 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/
 - 剩余 ≤7 天时按钮文案变成「续期（即将过期）」，主动提醒
 - 旧 token 链接没有配对记录，接口返回 400（提示改用配对码）
 - 续期只影响**当前这台**手机；其他设备的到期时间不变（桌面面板可逐台吊销）
+
+## 新建会话 / 项目（手机端）
+
+- 列表页顶部「＋ 新建会话」打开面板：**项目 → 思考强度 → 模型**，点模型即创建并进入新会话
+- 面板里「＋新项目」填一个 Mac 上的绝对路径（如 `/Users/you/新项目`）即可建立并选中
+- 实际调用顺序：`session/create` → `session/moveProject { sessionId, projectPath }`
+  - 实测坑 1：`session/create` 的 `projectId` 被忽略，返回的 `projectPath` 仍是 null
+  - 实测坑 2：先 `project/set` 改活动项目也不会让新会话归属该项目（且会改动桌面端当前项目，已弃用）
+  - 实测坑 3：`project/set` 的入参是**位置参数** `[path]`，不是 `[{ path }]`（否则报 `path required`）

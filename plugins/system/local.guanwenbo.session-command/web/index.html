@@ -33,6 +33,7 @@
 </main>
 
 <main id="list-view" hidden>
+  <button id="new-session" class="primary block" type="button">＋ 新建会话</button>
   <div id="pair-bar" class="pair-bar" hidden>
     <span id="pair-text"></span>
     <button id="pair-renew" class="ghost small" type="button">续期</button>
@@ -71,6 +72,17 @@
 <div id="model-overlay" hidden>
   <div class="shot-bar"><span>新建会话</span><button id="model-close" class="ghost small">关闭</button></div>
   <div id="model-thinking" class="thinking-row"></div>
+  <div class="project-row">
+    <span class="thinking-hint">项目</span>
+    <select id="project-select"></select>
+    <button id="new-project" class="ghost small" type="button">＋新项目</button>
+  </div>
+  <div id="new-project-box" class="project-row" hidden>
+    <input id="project-path" placeholder="/Users/you/新项目 的绝对路径" />
+    <button id="project-save" class="ghost small" type="button">建立</button>
+    <button id="project-cancel" class="ghost small" type="button">取消</button>
+  </div>
+  <p id="project-error" class="hint" style="color:var(--red)" hidden></p>
   <div id="model-list" class="model-list"></div>
   <p id="model-error" class="empty" hidden></p>
 </div>

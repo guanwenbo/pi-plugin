@@ -15,6 +15,10 @@ const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose 
 const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
 const modelBtn = $("#model-btn"), modelOverlay = $("#model-overlay"), modelList = $("#model-list"), modelError = $("#model-error"), modelClose = $("#model-close");
 const modelThinking = $("#model-thinking");
+const newSessionBtn = $("#new-session"), projectSelect = $("#project-select");
+const newProjectBtn = $("#new-project"), newProjectBox = $("#new-project-box");
+const projectPathInput = $("#project-path"), projectSaveBtn = $("#project-save"), projectCancelBtn = $("#project-cancel");
+const projectError = $("#project-error");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
 
@@ -663,6 +667,7 @@ async function openModelPicker() {
   modelOverlay.hidden = false;
   // 思考强度默认跟随当前会话
   if (!pickedThinking && currentSession?.thinkingLevel) pickedThinking = currentSession.thinkingLevel;
+  loadProjects();
   renderThinkingRow();
   modelList.innerHTML = '<p class="empty">加载模型列表…</p>';
   try {
@@ -698,6 +703,80 @@ function renderModelChoices() {
 }
 
 let pickedThinking = "";
+let projects = [];
+let pickedProjectPath = "";
+
+function renderProjectSelect() {
+  projectSelect.innerHTML = "";
+  if (!projects.length) {
+    const option = document.createElement("option");
+    option.textContent = "（宿主暂无项目）";
+    option.value = "";
+    projectSelect.appendChild(option);
+    projectSelect.disabled = true;
+    return;
+  }
+  projectSelect.disabled = false;
+  for (const project of projects) {
+    const option = document.createElement("option");
+    option.value = project.path;
+    option.textContent = project.name;
+    option.selected = project.path === pickedProjectPath;
+    projectSelect.appendChild(option);
+  }
+  if (!pickedProjectPath) {
+    pickedProjectPath = projectSelect.value;
+  }
+}
+
+async function loadProjects() {
+  try {
+    const result = await api("/api/projects");
+    projects = result.projects ?? [];
+  } catch (error) {
+    projects = [];
+    projectError.hidden = false;
+    projectError.textContent = `项目列表加载失败：${error.message}`;
+  }
+  // 默认选中当前会话所在项目
+  const current = currentSession?.projectPath ?? "";
+  if (projects.some(project => project.path === current)) pickedProjectPath = current;
+  else if (!projects.some(project => project.path === pickedProjectPath)) pickedProjectPath = projects[0]?.path ?? "";
+  renderProjectSelect();
+}
+
+projectSelect.addEventListener("change", () => { pickedProjectPath = projectSelect.value; });
+
+newProjectBtn.addEventListener("click", () => {
+  newProjectBox.hidden = !newProjectBox.hidden;
+  projectError.hidden = true;
+  if (!newProjectBox.hidden) projectPathInput.focus();
+});
+projectCancelBtn.addEventListener("click", () => { newProjectBox.hidden = true; });
+
+projectSaveBtn.addEventListener("click", async () => {
+  const path = projectPathInput.value.trim();
+  if (!path) { projectError.hidden = false; projectError.textContent = "请填写 Mac 上的绝对路径"; return; }
+  projectSaveBtn.disabled = true;
+  projectError.hidden = true;
+  try {
+    const result = await api("/api/project", { method: "POST", body: JSON.stringify({ path }) });
+    projects = result.projects ?? projects;
+    pickedProjectPath = path;
+    renderProjectSelect();
+    newProjectBox.hidden = true;
+    projectPathInput.value = "";
+    toast("项目已建立，选好模型即可新建会话");
+    await refreshList();
+  } catch (error) {
+    projectError.hidden = false;
+    projectError.textContent = `建立项目失败：${error.message}`;
+  } finally {
+    projectSaveBtn.disabled = false;
+  }
+});
+
+newSessionBtn.addEventListener("click", () => { openModelPicker(); });
 
 const THINKING_CHOICES = [
   { value: "", label: "默认" },
@@ -744,7 +823,7 @@ async function applyModel(index) {
       body: JSON.stringify({
         providerId: choice.providerId ?? undefined,
         modelId: choice.id,
-        projectPath: currentSession?.projectPath ?? undefined,
+        projectPath: pickedProjectPath || currentSession?.projectPath || undefined,
         thinkingLevel: pickedThinking || undefined,
       }),
     });

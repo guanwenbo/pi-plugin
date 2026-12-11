@@ -231,3 +231,15 @@ main { flex: 1; overflow-y: auto; padding: 12px 12px calc(env(safe-area-inset-bo
 }
 .level-chip.active { border-color: var(--accent); color: var(--accent); }
 .level-chip.weak { opacity: 0.45; }
+
+/* ---------- 新建会话 / 项目（v0.5.12） ---------- */
+.primary.block { width: 100%; margin-bottom: 10px; }
+.project-row {
+  display: flex; align-items: center; gap: 8px; padding: 0 12px 10px;
+}
+.project-row select, .project-row input {
+  flex: 1; min-width: 0; font-size: 13px; padding: 6px 8px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.project-row[hidden] { display: none; }
