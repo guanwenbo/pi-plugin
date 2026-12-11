@@ -14,6 +14,7 @@ const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot
 const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose = $("#shot-close");
 const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
 const modelBtn = $("#model-btn"), modelOverlay = $("#model-overlay"), modelList = $("#model-list"), modelError = $("#model-error"), modelClose = $("#model-close");
+const modelThinking = $("#model-thinking");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
 
@@ -660,6 +661,9 @@ async function openModelPicker() {
   if (!currentId) return;
   modelError.hidden = true;
   modelOverlay.hidden = false;
+  // 思考强度默认跟随当前会话
+  if (!pickedThinking && currentSession?.thinkingLevel) pickedThinking = currentSession.thinkingLevel;
+  renderThinkingRow();
   modelList.innerHTML = '<p class="empty">加载模型列表…</p>';
   try {
     if (!modelChoices) modelChoices = (await api("/api/models")).models ?? [];
@@ -693,6 +697,41 @@ function renderModelChoices() {
   }
 }
 
+let pickedThinking = "";
+
+const THINKING_CHOICES = [
+  { value: "", label: "默认" },
+  { value: "off", label: "关" },
+  { value: "minimal", label: "极低" },
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" },
+  { value: "xhigh", label: "很高" },
+  { value: "max", label: "最大" },
+];
+
+function renderThinkingRow() {
+  const supported = currentSession?.supportedThinkingLevels ?? [];
+  modelThinking.innerHTML = "";
+  const hint = document.createElement("span");
+  hint.className = "thinking-hint";
+  hint.textContent = "思考强度";
+  modelThinking.appendChild(hint);
+  for (const item of THINKING_CHOICES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "level-chip" + (pickedThinking === item.value ? " active" : "");
+    button.textContent = item.label;
+    // 当前会话声明支持的档位之外仍可点，最终由宿主按目标模型校验
+    if (supported.length && item.value && !supported.includes(item.value)) button.classList.add("weak");
+    button.addEventListener("click", () => {
+      pickedThinking = item.value;
+      renderThinkingRow();
+    });
+    modelThinking.appendChild(button);
+  }
+}
+
 async function applyModel(index) {
   const choice = modelChoices?.[index];
   if (!choice) return;
@@ -706,6 +745,7 @@ async function applyModel(index) {
         providerId: choice.providerId ?? undefined,
         modelId: choice.id,
         projectPath: currentSession?.projectPath ?? undefined,
+        thinkingLevel: pickedThinking || undefined,
       }),
     });
     modelOverlay.hidden = true;

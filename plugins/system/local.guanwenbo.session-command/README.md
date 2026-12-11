@@ -115,6 +115,9 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 - v0.5.8：手机端可上传文件/图片。`POST /api/upload` 把字节流写进该会话的 **scratch 目录**
 - v0.5.9：手机端显示配对剩余天数并可一键续期。`/api/session-info` 增加 `expiresAt` / `validDays`；
   新增 `POST /api/device/renew`（续一个完整周期并重新下发同值 cookie）；7 天内按钮提示「即将过期」。
+- v0.5.10：旧 token 链接时明确提示「没有有效期、不能续期」，并给「用配对码重新配对」入口。
+- v0.5.11：新建会话可选**思考强度**（默认 / 关 / 极低 / 低 / 中 / 高 / 很高 / 最大），
+  随 `session/create` 的 `thinkingLevel` 下发；当前会话未支持的档位弱化显示，最终由宿主按目标模型校验。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。
 

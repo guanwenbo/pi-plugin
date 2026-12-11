@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:38:20.746Z",
+  "generatedAt": "2026-12-11T16:40:24.051Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.10",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.10.piplug",
-      "sha256": "5ccc8f9e53c38d75b4050afda33a52b2164fd6ef31758424f69d694458b4573b",
-      "size": 160215,
-      "notes": "v0.5.10：旧 token 链接时在列表顶部明确提示「没有有效期、不能续期」并给出改用配对码的入口，避免看不到剩余天数时误以为功能没生效。"
+      "version": "0.5.11",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.11.piplug",
+      "sha256": "5aefd22e3616062cd0caf34038ec3c6f2a1c487db6fa272f069309d81c26fa18",
+      "size": 162682,
+      "notes": "v0.5.11：新建会话可选思考强度（默认/关/极低/低/中/高/很高/最大），随 session/create 的 thinkingLevel 下发。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
