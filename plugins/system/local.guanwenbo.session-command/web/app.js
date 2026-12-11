@@ -655,6 +655,8 @@ const SWIPE_ACTION_WIDTH = 72;        // 按钮宽度（收窄，更易滑出）
 const SWIPE_OPEN_RATIO = 0.3;         // 松手时超过按钮宽度的比例就吸附展开（越低越灵敏）
 const SWIPE_FLICK_VELOCITY = 0.3;     // px/ms，快速轻扫按速度判定方向
 const SWIPE_RUBBER_FACTOR = 0.28;     // 超出边界后的阻尼系数（橡皮筋）
+const SWIPE_COMMIT_EXTRA = 110;       // 按钮全露出后再多滑这么远，松手即隐藏（iOS full swipe）
+const SWIPE_DRAG_DAMPING = 0.9;       // 超过按钮宽度后继续拖动的跟手系数
 let swipeState = null;
 let suppressClickUntil = 0;
 
@@ -663,6 +665,9 @@ function cardOf(wrap) { return wrap?.querySelector(".card") ?? null; }
 function setSwipeOffset(wrap, offset) {
   const card = cardOf(wrap);
   if (card) card.style.transform = offset ? `translateX(${offset}px)` : "";
+  // 红色区域跟着滑出的宽度变宽，滑到底时铺满（iOS 观感）
+  const action = wrap.querySelector(".card-action");
+  if (action) action.style.width = offset < 0 ? `${Math.min(-offset, 260)}px` : "";
   wrap.classList.toggle("open", offset <= -SWIPE_ACTION_WIDTH / 2);
 }
 
@@ -721,7 +726,7 @@ listEl.addEventListener("touchmove", event => {
   let target = swipeState.base + totalX;
   if (target > 0) target = target * SWIPE_RUBBER_FACTOR;                                    // 右拉阻尼
   else if (target < -SWIPE_ACTION_WIDTH) target = -SWIPE_ACTION_WIDTH
-    + (target + SWIPE_ACTION_WIDTH) * SWIPE_RUBBER_FACTOR;                                  // 超过按钮宽度的阻尼
+    + (target + SWIPE_ACTION_WIDTH) * SWIPE_DRAG_DAMPING;                                   // 超过按钮宽度：继续跟手
   swipeState.shift = target;
   setSwipeOffset(swipeState.wrap, Math.round(target));
 }, { passive: true });
@@ -747,8 +752,31 @@ listEl.addEventListener("touchend", () => {
   if (current.sessionId) openDetail(current.sessionId);
 });
 
+/** 整条滑出：iOS 那种「滑到底就消失」 */
+function flingHide(wrap, sessionId) {
+  const card = cardOf(wrap);
+  if (card) {
+    card.style.transition = "transform 0.22s ease-out, opacity 0.22s ease-out";
+    card.style.transform = "translateX(-110%)";
+    card.style.opacity = "0";
+  }
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch { /* 忽略 */ } }
+  setTimeout(() => hideSessionById(sessionId), 210);
+}
+
 function decideSwipeSnap(current) {
   const shifted = Math.abs(current.shift - current.base);
+
+  // full swipe：按钮全露出后还继续左推（或快速甩出）→ 整条滑走并隐藏
+  const commitDistance = SWIPE_ACTION_WIDTH + SWIPE_COMMIT_EXTRA;
+  const pastAction = current.shift <= -SWIPE_ACTION_WIDTH;
+  const shouldCommit = current.shift <= -commitDistance
+    || (pastAction && current.velocity < -0.5);
+  if (shouldCommit && current.sessionId) {
+    flingHide(current.wrap, current.sessionId);
+    return;
+  }
+
   const threshold = SWIPE_ACTION_WIDTH * SWIPE_OPEN_RATIO;
   const wasOpen = current.base !== 0;
   let shouldOpen;
