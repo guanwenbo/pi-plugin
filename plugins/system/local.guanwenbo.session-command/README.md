@@ -107,6 +107,10 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   宿主把同会话改模型（`session/configure`）标为 dangerous，确认框只有 Deny / Allow once，
   人在外面没法点；`agent/prompt` 的请求类型也不含 modelId，因此新建会话是唯一零确认路径。
   代价：新会话不继承当前对话历史。
+- v0.5.5：公网首屏提速——CSS/JS 内联进首页（一次往返），首页与资源加 ETag；
+  页面显示连接状态与重试次数。
+- v0.5.6：新增「公网入口」设置项（`extraHosts`）——把自建反代/中转的地址（如 `47.93.179.53:8443`）
+  加入 Host 白名单并列入访问链接。国内自建中转实测 50-80ms，Funnel 为 3-6s。
 
 ## 公网访问的三种形态（手机零安装优先）
 

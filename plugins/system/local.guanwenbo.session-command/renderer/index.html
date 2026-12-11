@@ -149,6 +149,8 @@
       <select id="bind"></select>
     </div>
     <p class="hint">只绑定选中的具体地址，绝不监听 0.0.0.0。默认仅本机；手机同 Wi-Fi 访问请选对应网卡 IP。</p>
+    <div class="row"><label>公网入口</label><input id="extra-hosts" placeholder="47.93.179.53:8443" /></div>
+    <p class="hint">自建反代/中转地址，多个用逗号分隔；会加入 Host 白名单并出现在访问链接里。</p>
     <div class="row">
       <button id="save">保存并重启服务</button>
       <button id="rotate" class="ghost">重置旧式 token</button>
@@ -252,6 +254,7 @@
       select.appendChild(option);
     }
     select.value = wanted;
+    $("#extra-hosts").value = status.extraHosts ?? "";
     $("#port").value = status.port ?? 8790;
   }
 
@@ -388,7 +391,11 @@
     const button = $("#save");
     button.disabled = true;
     try {
-      await bridge("session-command.save", { port: Number($("#port").value), bind: $("#bind").value });
+      await bridge("session-command.save", {
+        port: Number($("#port").value),
+        bind: $("#bind").value,
+        extraHosts: $("#extra-hosts").value,
+      });
       await refresh();
     } catch (error) { $("#error").textContent = String(error?.message ?? error); }
     finally { button.disabled = false; }

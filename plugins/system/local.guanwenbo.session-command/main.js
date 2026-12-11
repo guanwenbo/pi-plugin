@@ -194,6 +194,8 @@ function accessUrls(port) {
   if (tunnelInfo.running && tunnelInfo.url) {
     push(TUNNEL_LABELS[tunnelInfo.provider] ?? "HTTPS 隧道", "https", tunnelInfo.url.replace(/^https:\/\//, ""));
   }
+  // 面板配置的公网入口（自建反代 / 阿里云中转等）
+  for (const entry of extraEntries()) push("公网入口", entry.scheme, entry.host);
   return urls;
 }
 
@@ -250,6 +252,23 @@ function authenticate(req, url) {
   return null;
 }
 
+/** 面板里配置的公网入口（如 47.93.179.53:8443 或 https://sc.example.com），
+ *  逐条加入 Host 白名单，并在访问地址里列出。没配就是空数组。 */
+function extraEntries(rawValue) {
+  const raw = rawValue === undefined ? settings.extraHosts : rawValue;
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const out = [];
+  for (const piece of raw.split(/[\s,]+/)) {
+    const text = piece.trim();
+    if (!text) continue;
+    const match = text.match(/^(https?):\/\/(.+)$/i);
+    const scheme = match ? match[1].toLowerCase() : "http";
+    const host = (match ? match[2] : text).replace(/\/+$/, "").toLowerCase();
+    if (host) out.push({ scheme, host });
+  }
+  return out;
+}
+
 // ---------- Host / Origin（DNS rebinding 防护） ----------
 
 function allowedHosts() {
@@ -266,6 +285,7 @@ function allowedHosts() {
     hosts.add(funnelHost);
     hosts.add(`${funnelHost}:443`);
   }
+  for (const entry of extraEntries()) hosts.add(entry.host);
   return hosts;
 }
 
@@ -1312,6 +1332,7 @@ async function onPanelInvoke(channel, payload = {}) {
       port: currentPort(),
       tailscaleIp: tailscaleIp(),
       funnelHost: tailscaleDnsName(),
+      extraHosts: settings.extraHosts ?? "",
       tunnel: tunnelPublic(),
       netfix: await netfixStatus(),
       deps: depsStatus(),
@@ -1332,6 +1353,16 @@ async function onPanelInvoke(channel, payload = {}) {
       const valid = value === "localhost" || value === "tailscale" || /^address:\d{1,3}(\.\d{1,3}){3}$/.test(value);
       if (!valid) throw new Error("bind 取值非法（必须 localhost / tailscale / address:<IP>）");
       patch.bind = value;
+    }
+    if (payload.extraHosts !== undefined) {
+      const value = String(payload.extraHosts);
+      // 每项形如 host:port 或 https://host[/path]；逐项校验，避免把任意字符串塞进 Host 白名单
+      for (const entry of extraEntries(value)) {
+        if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(entry.host)) {
+          throw new Error(`公网入口格式非法：${entry.host}（应形如 1.2.3.4:8443 或 https://sc.example.com）`);
+        }
+      }
+      patch.extraHosts = value.trim();
     }
     await pi.plugin.setSettings(patch);
     await refreshSettings();

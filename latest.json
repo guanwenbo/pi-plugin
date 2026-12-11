@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:05:39.505Z",
+  "generatedAt": "2026-12-11T16:24:09.686Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.5",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.5.piplug",
-      "sha256": "1b032be5dfe0b92d6e2bfed5656ab947af69ec257369df9f2cb621ba49568963",
-      "size": 140218,
-      "notes": "v0.5.5：公网首屏提速。CSS/JS 内联进首页，把 4 次串行往返压成 1 次；首页与资源加 ETag（复访 304）；页面首次连接显示可见状态与重试次数，不再白屏静默等待。"
+      "version": "0.5.6",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.6.piplug",
+      "sha256": "722cdb3b7111d96eb4c1518e4e07cf43fea79b4f9cb1f19258adf0a6280ec43e",
+      "size": 142458,
+      "notes": "v0.5.6：新增「公网入口」设置（extraHosts），可把自建反代/国内中转地址加入 Host 白名单与访问链接。国内中转实测页面 60-80ms、接口 50ms（Funnel 3-6s）。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
