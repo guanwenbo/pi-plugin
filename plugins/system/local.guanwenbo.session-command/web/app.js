@@ -13,6 +13,7 @@ const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot
 const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose = $("#shot-close");
 const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
 const modelBtn = $("#model-btn"), modelOverlay = $("#model-overlay"), modelList = $("#model-list"), modelError = $("#model-error"), modelClose = $("#model-close");
+const bootStatus = $("#boot-status");
 
 // ---------- 状态 ----------
 let csrfToken = "";
@@ -666,17 +667,25 @@ async function loadSessionInfo() {
 }
 
 let bootDelay = 1000;
+let bootAttempts = 0;
 
 async function boot() {
+  bootStatus.hidden = false;
   try {
     await loadSessionInfo();
   } catch (error) {
-    // 401 时 api() 已切到配对界面，重试没有意义；其余（宿主重启中服务不可达）按退避重试
-    if (String(error?.message ?? error) === "unauthorized") return;
+    // 401 时 api() 已切到配对界面，重试没有意义；其余（宿主重启中/网络差）按退避重试
+    if (String(error?.message ?? error) === "unauthorized") { bootStatus.hidden = true; return; }
+    bootAttempts += 1;
+    bootStatus.textContent = bootAttempts === 1
+      ? "正在连接服务器…（公网隧道首次访问可能要几秒）"
+      : `连不上服务器，正在重试第 ${bootAttempts} 次…若一直不动，检查手机网络能否解析 ts.net`;
     bootDelay = Math.min(bootDelay * 2, 8000);
     setTimeout(boot, bootDelay);
     return;
   }
+  bootAttempts = 0;
+  bootStatus.hidden = true;
   bootDelay = 1000;
   pairView.hidden = true;
   listView.hidden = false;

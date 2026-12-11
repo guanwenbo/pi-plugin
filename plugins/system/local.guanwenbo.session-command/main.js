@@ -463,10 +463,56 @@ function readBody(req) {
   });
 }
 
-function serveStatic(res, urlPath) {
-  const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+// 公网走 Funnel 时单次往返可达数秒，把 CSS/JS 内联进首页，
+// 把「HTML → CSS → JS」三次串行往返压成一次；再配 ETag 让重复加载只回 304。
+let pageCache = { stamp: "", etag: "", body: null };
+
+function cachedPage() {
+  const indexPath = path.join(WEB_DIR, "index.html");
+  const cssPath = path.join(WEB_DIR, "style.css");
+  const jsPath = path.join(WEB_DIR, "app.js");
+  const stamp = [indexPath, cssPath, jsPath]
+    .map(file => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } })
+    .join(":");
+  if (pageCache.stamp === stamp) return pageCache;
+  const html = fs.readFileSync(indexPath, "utf8");
+  const css = fs.readFileSync(cssPath, "utf8");
+  const js = fs.readFileSync(jsPath, "utf8");
+  const inlined = html
+    .replace('<link rel="stylesheet" href="/style.css">', `<style>\n${css}\n</style>`)
+    .replace('<script src="/app.js"></script>', `<script>\n${js}\n</script>`);
+  const etag = `"${crypto.createHash("sha256").update(inlined).digest("hex").slice(0, 20)}"`;
+  pageCache = { stamp, etag, body: Buffer.from(inlined) };
+  return pageCache;
+}
+
+function serveStatic(req, res, urlPath) {
+  if (urlPath === "/" || urlPath === "/index.html") {
+    let page;
+    try { page = cachedPage(); }
+    catch (error) {
+      log("error", "page build failed", String(error?.message ?? error));
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("page build failed");
+      return;
+    }
+    if (req.headers["if-none-match"] === page.etag) {
+      res.writeHead(304, { ETag: page.etag, "Cache-Control": "no-cache" });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Length": page.body.length,
+      "Cache-Control": "no-cache",
+      ETag: page.etag,
+    });
+    res.end(page.body);
+    return;
+  }
+  const rel = urlPath.replace(/^\/+/, "");
   const file = path.normalize(path.join(WEB_DIR, rel));
-  if (!file.startsWith(WEB_DIR + path.sep) && file !== path.join(WEB_DIR, "index.html")) {
+  if (!file.startsWith(WEB_DIR + path.sep)) {
     res.writeHead(403); res.end("forbidden"); return;
   }
   fs.readFile(file, (error, data) => {
@@ -844,7 +890,7 @@ async function startServer() {
       });
       return;
     }
-    serveStatic(res, url.pathname);
+    serveStatic(req, res, url.pathname);
   });
   await new Promise((resolve, reject) => {
     instance.once("error", reject);
