@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T15:55:36.603Z",
+  "generatedAt": "2026-12-11T16:01:17.577Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.3",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.3.piplug",
-      "sha256": "87959ddece17b506b178b2705a682daa878c265d8c379fda2e3aed27b34bf222",
-      "size": 135024,
-      "notes": "v0.5.3：手机端对齐桌面。会话按项目分组（可折叠）；新增模型切换（providers/list → session/configure，切换时 Mac 可能弹原生确认）；发送后立刻清空输入框并显示「发送中…」，失败还原内容、成功补两次刷新，解决手机端点发送没反馈、对话加载慢的问题。"
+      "version": "0.5.4",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.4.piplug",
+      "sha256": "af1951d1bdd52a43f682158a2d27bd5d237288d8c98370e81786bc0bd75c05dc",
+      "size": 137956,
+      "notes": "v0.5.4：手机端换模型不再需要桌面确认。改用 session/create（write 级）用目标模型新建会话；同会话改模型是宿主的 dangerous 操作（只有 Deny / Allow once），人在外面点不到。代价：新会话不继承当前对话历史。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

@@ -578,15 +578,16 @@ function renderModelChoices() {
   }
   const currentModelId = currentSession?.modelId;
   const currentProviderId = currentSession?.providerId;
-  modelList.innerHTML = modelChoices.map((model, index) => {
-    const isCurrent = model.id === currentModelId
-      && (!model.providerId || !currentProviderId || model.providerId === currentProviderId);
-    const sub = [model.providerName, model.id !== model.name ? model.id : null].filter(Boolean).join(" · ");
-    return `<button class="model-item${isCurrent ? " current" : ""}" data-index="${index}">
+  modelList.innerHTML = '<p class="hint">点按模型＝用该模型新建一个会话（不需要桌面确认）；当前会话不会被改。</p>'
+    + modelChoices.map((model, index) => {
+      const isCurrent = model.id === currentModelId
+        && (!model.providerId || !currentProviderId || model.providerId === currentProviderId);
+      const sub = [model.providerName, model.id !== model.name ? model.id : null].filter(Boolean).join(" · ");
+      return `<button class="model-item${isCurrent ? " current" : ""}" data-index="${index}">
       <div>${esc(model.name)}${isCurrent ? " ✓" : ""}</div>
       ${sub ? `<div class="model-sub">${esc(sub)}</div>` : ""}
     </button>`;
-  }).join("");
+    }).join("");
   for (const item of modelList.querySelectorAll(".model-item")) {
     item.addEventListener("click", () => applyModel(Number(item.dataset.index)));
   }
@@ -594,25 +595,28 @@ function renderModelChoices() {
 
 async function applyModel(index) {
   const choice = modelChoices?.[index];
-  if (!choice || !currentId) return;
+  if (!choice) return;
+  // 直接改当前会话的模型是宿主的危险操作，必须桌面确认；手机端改用「新开会话」实现零确认。
   modelError.hidden = false;
-  modelError.textContent = "切换中…宿主管家可能要求在本机确认，请留意 Mac 上的弹窗";
+  modelError.textContent = "正在用该模型新建会话…";
   try {
-    await api("/api/model", {
+    const result = await api("/api/new-session", {
       method: "POST",
       body: JSON.stringify({
-        id: currentId,
         providerId: choice.providerId ?? undefined,
         modelId: choice.id,
+        projectPath: currentSession?.projectPath ?? undefined,
       }),
     });
     modelOverlay.hidden = true;
-    toast(`已切换到 ${shortModelName(choice.id)}`);
-    await refreshDetail();
+    modelChoices = null;
+    toast(`已用 ${shortModelName(choice.id)} 新建会话`);
+    await refreshList();
+    const id = result?.session?.id;
+    if (id) openDetail(id);
   } catch (error) {
-    // 宿主在回合进行中会拒绝模型变更，把原话显示出来
     modelError.hidden = false;
-    modelError.textContent = `切换失败：${error.message}`;
+    modelError.textContent = `新建会话失败：${error.message}`;
   }
 }
 

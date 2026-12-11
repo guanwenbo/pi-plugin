@@ -103,6 +103,10 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   修掉 PI-Desktop 重启后页面卡死、必须手动刷新的问题。
 - v0.5.3：手机端对齐桌面——会话按项目分组（可折叠、记住折叠状态）、新增模型切换（`providers/list`
   → `session/configure`）、发送后立刻清空输入框并显示「发送中…」，失败还原内容，成功补两次刷新。
+- v0.5.4：模型切换改为「用该模型新建会话」（`session/create`，write 级，**不需要桌面确认**）。
+  宿主把同会话改模型（`session/configure`）标为 dangerous，确认框只有 Deny / Allow once，
+  人在外面没法点；`agent/prompt` 的请求类型也不含 modelId，因此新建会话是唯一零确认路径。
+  代价：新会话不继承当前对话历史。
 
 ## 公网访问的三种形态（手机零安装优先）
 

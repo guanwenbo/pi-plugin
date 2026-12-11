@@ -773,6 +773,31 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  // 手机端用这个：session/create 是 write 级，不触发桌面确认，代价是新会话不带历史。
+  if (req.method === "POST" && url.pathname === "/api/new-session") {
+    let body;
+    try { body = await readBody(req); }
+    catch (error) { sendJson(res, 400, { error: String(error.message) }); return; }
+    const input = { mode: "agent" };
+    if (typeof body.title === "string" && body.title.trim()) input.title = body.title.trim().slice(0, 80);
+    if (typeof body.providerId === "string" && body.providerId) input.providerId = body.providerId;
+    if (typeof body.modelId === "string" && body.modelId) input.modelId = body.modelId;
+    if (typeof body.thinkingLevel === "string" && body.thinkingLevel) input.thinkingLevel = body.thinkingLevel;
+    // session/create 收的是 projectId，不是路径
+    if (typeof body.projectPath === "string" && body.projectPath) {
+      const projectId = await resolveProjectId(body.projectPath);
+      if (projectId) input.projectId = projectId;
+      else log("error", "project not matched for new session", body.projectPath);
+    }
+    try {
+      const result = await invoke("session/create", [input]);
+      log("info", `new session with model ${input.modelId ?? "(默认)"}`);
+      broadcast({ type: "refresh", scope: "list", ts: Date.now() });
+      sendJson(res, 200, { ok: true, session: result?.session ?? null });
+    } catch (error) { sendJson(res, 502, { error: String(error?.message ?? error) }); }
+    return;
+  }
+
   if (req.method === "POST" && url.pathname === "/api/model") {
     let body;
     try { body = await readBody(req); }
@@ -1144,6 +1169,23 @@ function normalizeModelList(raw) {
   }
   for (const model of raw?.models ?? raw?.items ?? []) add(model?.providerId, model?.providerName, model);
   return out;
+}
+
+/** 会话创建只认 projectId；从项目列表里按路径反查 */
+async function resolveProjectId(projectPath) {
+  try {
+    const result = await invoke("project/list", [{}]);
+    const projects = Array.isArray(result) ? result : (result?.projects ?? []);
+    for (const project of projects) {
+      if (!project) continue;
+      // 记录形如 { projectId, name, primaryPath, roots:[{path}] }
+      const paths = [project.primaryPath, project.path, ...(project.roots ?? []).map(root => root?.path)];
+      if (paths.filter(Boolean).includes(projectPath)) return project.projectId ?? project.id ?? null;
+    }
+  } catch (error) {
+    log("error", "project/list failed", String(error?.message ?? error));
+  }
+  return null;
 }
 
 /** 已配置服务商 → 各自的模型绑定；这才是用户真能切过去的集合 */
