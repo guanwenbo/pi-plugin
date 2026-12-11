@@ -124,6 +124,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   列表底部提供「恢复已隐藏的 N 个会话」。删除会话仍是宿主的 dangerous 操作，只能在桌面确认。
 - v0.5.14：列表页并列「＋ 新建会话 / ＋ 新建项目」，后者打开面板并直接展开路径输入；
   修掉 `openModelPicker` 在没有当前会话时直接 return 的问题（原先只能从会话详情里打开）。
+- v0.5.15：手机手势——**返回手势/Android 返回键**回到列表（pushState + popstate，此前会直接退出页面）；
+  **左滑会话卡片**即隐藏（跟手位移 + 松手回弹 + 抑制误触点击）；**列表下拉**刷新。
   的 `projectId` 会被宿主忽略、`project/set` 也不影响新建会话归属。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。

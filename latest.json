@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:49:19.923Z",
+  "generatedAt": "2026-12-11T16:57:24.199Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.14",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.14.piplug",
-      "sha256": "2c1dad3b120527fecae1c40031d969371372767d8e99f2065155f8fa4ec39f99",
-      "size": 173917,
-      "notes": "v0.5.14：列表页并列「＋ 新建会话 / ＋ 新建项目」；新建项目会直接展开路径输入。修掉未选中会话时面板打不开的问题。"
+      "version": "0.5.15",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.15.piplug",
+      "sha256": "36204b332187f8d5e289ade4ce48be080e32a92bda85e85a795e8c27b07aaa66",
+      "size": 177176,
+      "notes": "v0.5.15：手机手势——返回手势/Android 返回键回列表（此前直接退出页面）、左滑会话卡片隐藏、列表下拉刷新。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",

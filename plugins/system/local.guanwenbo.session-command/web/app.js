@@ -231,7 +231,10 @@ function renderList() {
     </section>`;
   }).join("");
   for (const card of listEl.querySelectorAll(".card")) {
-    card.addEventListener("click", () => openDetail(card.dataset.id));
+    card.addEventListener("click", () => {
+      if (Date.now() < suppressClickUntil) return;
+      openDetail(card.dataset.id);
+    });
   }
   for (const head of listEl.querySelectorAll(".group-head")) {
     head.addEventListener("click", () => {
@@ -295,8 +298,12 @@ async function refreshDetail() {
   }
 }
 
-function openDetail(id) {
+function openDetail(id, options = {}) {
   currentId = id;
+  // 让 Android 返回键/侧滑手势能回到列表，而不是直接退出页面
+  if (options.push !== false) {
+    try { history.pushState({ view: "detail", id }, ""); } catch { /* 忽略 */ }
+  }
   stickToBottom = true;
   const session = sessions.find(s => s.id === id);
   titleEl.textContent = session?.title ?? "会话";
@@ -314,7 +321,7 @@ function openDetail(id) {
   detailTimer = setInterval(refreshDetail, 2500);
 }
 
-function closeDetail() {
+function closeDetail(fromPop = false) {
   currentId = null;
   currentSession = null;
   clearInterval(detailTimer);
@@ -324,9 +331,17 @@ function closeDetail() {
   backBtn.hidden = true;
   titleEl.textContent = "会话指挥中心";
   refreshList();
+  // 点左上角返回时先退历史，让浏览器手势与按钮行为一致
+  if (!fromPop && history.state?.view === "detail") history.back();
 }
 
-backBtn.addEventListener("click", closeDetail);
+backBtn.addEventListener("click", () => closeDetail(false));
+
+window.addEventListener("popstate", event => {
+  const state = event.state;
+  if (state?.view === "detail" && state.id) { openDetail(state.id, { push: false }); return; }
+  if (!detailView.hidden) closeDetail(true);
+});
 
 messagesEl.addEventListener("scroll", () => {
   const gap = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
@@ -552,22 +567,86 @@ async function uploadOne(file) {
   return body.attachment;
 }
 
+async function hideSessionById(id) {
+  try {
+    await api("/api/hidden", { method: "POST", body: JSON.stringify({ id, hidden: true }) });
+    toast("已从手机列表隐藏（底部可恢复）");
+    if (currentId === id) {
+      currentId = null;
+      currentSession = null;
+      detailView.hidden = true;
+      listView.hidden = false;
+      backBtn.hidden = true;
+      titleEl.textContent = "会话指挥中心";
+      clearInterval(detailTimer);
+      detailTimer = null;
+      if (history.state?.view === "detail") history.replaceState(null, "");
+    }
+    await refreshList();
+  } catch (error) { toast(`隐藏失败：${error.message}`); }
+}
+
 hideSessionBtn.addEventListener("click", async () => {
   if (!currentId) return;
   if (!confirm("从手机列表隐藏这个会话？（不删除，桌面端仍可见）")) return;
-  try {
-    await api("/api/hidden", { method: "POST", body: JSON.stringify({ id: currentId, hidden: true }) });
-    toast("已从手机列表隐藏");
-    currentId = null;
-    detailView.hidden = true;
-    listView.hidden = false;
-    backBtn.hidden = true;
-    titleEl.textContent = "会话指挥中心";
-    clearInterval(detailTimer);
-    detailTimer = null;
-    await refreshList();
-  } catch (error) { toast(`隐藏失败：${error.message}`); }
+  await hideSessionById(currentId);
 });
+
+// --- 3) 左滑会话卡片 = 隐藏 ---
+let swipeState = null;
+let suppressClickUntil = 0;
+
+listEl.addEventListener("touchstart", event => {
+  const card = event.target.closest?.(".card");
+  if (!card) { swipeState = null; return; }
+  const touch = event.touches[0];
+  swipeState = { id: card.dataset.id, card, x: touch.clientX, y: touch.clientY, dx: 0, dy: 0 };
+}, { passive: true });
+
+listEl.addEventListener("touchmove", event => {
+  if (!swipeState) return;
+  const touch = event.touches[0];
+  swipeState.dx = touch.clientX - swipeState.x;
+  swipeState.dy = touch.clientY - swipeState.y;
+  if (swipeState.dx < 0 && Math.abs(swipeState.dy) < 40) {
+    const shift = Math.max(swipeState.dx, -96);
+    swipeState.card.style.transform = `translateX(${shift}px)`;
+    swipeState.card.style.opacity = String(Math.max(0.5, 1 + shift / 200));
+  }
+}, { passive: true });
+
+listEl.addEventListener("touchend", () => {
+  const current = swipeState;
+  swipeState = null;
+  if (!current) return;
+  current.card.style.transform = "";
+  current.card.style.opacity = "";
+  const isLeftSwipe = current.dx < -70 && Math.abs(current.dy) < 60;
+  suppressClickUntil = Date.now() + 400;   // 避免左滑结束又触发点击进入
+  if (isLeftSwipe && current.id) hideSessionById(current.id);
+});
+
+// --- 4) 列表下拉刷新 ---
+let pullState = null;
+listView.addEventListener("touchstart", event => {
+  if (listView.scrollTop > 0) { pullState = null; return; }
+  const touch = event.touches[0];
+  pullState = { x: touch.clientX, y: touch.clientY };
+}, { passive: true });
+
+listView.addEventListener("touchmove", event => {
+  if (!pullState) return;
+  const touch = event.touches[0];
+  const dy = touch.clientY - pullState.y;
+  const dx = Math.abs(touch.clientX - pullState.x);
+  if (dy > 80 && dx < 60) {
+    pullState = null;
+    refreshList();
+    toast("已刷新");
+  }
+}, { passive: true });
+
+listView.addEventListener("touchend", () => { pullState = null; });
 
 restoreHiddenBtn.addEventListener("click", async () => {
   try {

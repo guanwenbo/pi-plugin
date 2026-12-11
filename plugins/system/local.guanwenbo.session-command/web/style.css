@@ -247,3 +247,6 @@ main { flex: 1; overflow-y: auto; padding: 12px 12px calc(env(safe-area-inset-bo
 /* 列表页新建入口（v0.5.14） */
 .new-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .new-row > button { flex: 1; }
+
+/* 手势（v0.5.15）：左滑卡片有跟手感，松手回弹 */
+.card { transition: transform 0.15s ease, opacity 0.15s ease; }
