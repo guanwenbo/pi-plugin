@@ -111,6 +111,7 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   页面显示连接状态与重试次数。
 - v0.5.6：新增「公网入口」设置项（`extraHosts`）——把自建反代/中转的地址（如 `47.93.179.53:8443`）
   加入 Host 白名单并列入访问链接。国内自建中转实测 50-80ms，Funnel 为 3-6s。
+- v0.5.7：README 增加「多宿主机：每台机器一个公网端口」——含 ECS 反代块一键命令、macOS launchd 模板、验证与排查对照。
 
 ## 公网访问的三种形态（手机零安装优先）
 
@@ -133,3 +134,115 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 
 Funnel 会把请求的 `Host` 设成 ts.net 域名，插件会自动把本机 Tailscale DNS 名加入 Host 白名单
 （`tailscale status --json` 的 `Self.DNSName`，缓存 5 分钟）；没装/未登录时该逻辑静默跳过，不影响其他入口。
+
+## 多宿主机：每台机器一个公网端口
+
+一条公网地址只能对应**一台**宿主机的一条隧道。多台机器按「一机一端口」扩：
+
+```
+手机 → http://<ECS_IP>:<公网端口> → nginx(同号端口) → ECS 127.0.0.1:<同号端口> → SSH 隧道 → 该宿主机 127.0.0.1:8790
+```
+
+约定：**公网端口与 ECS 本地隧道端口用同一个号**，按机器顺序分配（例：Mac-A=8443、Mac-B=8444、Mac-C=8445）。
+下文以第二台 Mac、端口 `8444` 为例。
+
+### 1. 阿里云安全组
+入方向放通 TCP `8444`（授权对象按需，公网访问填 `0.0.0.0/0`）。
+
+### 2. ECS 加一个反代块（在任意机器执行一条命令）
+
+```bash
+ssh root@<ECS_IP> 'PORT=8444 bash -s' <<'OUTER'
+set -e
+CONF=/etc/nginx/sites-available/session-command-$PORT
+cat > "$CONF" <<INNER
+server {
+    listen $PORT;
+    server_name _;
+
+    # SSE 需要实时透传，禁止 nginx 缓冲
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+
+    location / {
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        # 原样透传 Host（含端口），插件按 Host 白名单校验
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header Connection "";
+    }
+}
+INNER
+ln -sf "$CONF" /etc/nginx/sites-enabled/session-command-$PORT
+nginx -t && systemctl reload nginx
+OUTER
+```
+
+### 3. 那台宿主机建常驻隧道（macOS / launchd）
+
+存成 `~/Library/LaunchAgents/com.guanwenbo.session-command-tunnel.plist`，
+把两处 `8444` 和 `root@<ECS_IP>` 换成实际值：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.guanwenbo.session-command-tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-o</string><string>ServerAliveInterval=20</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-o</string><string>StrictHostKeyChecking=accept-new</string>
+    <string>-R</string><string>127.0.0.1:8444:127.0.0.1:8790</string>
+    <string>root@&lt;ECS_IP&gt;</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/&lt;用户名&gt;/Library/Logs/session-command-tunnel.log</string>
+  <key>StandardErrorPath</key><string>/Users/&lt;用户名&gt;/Library/Logs/session-command-tunnel.log</string>
+</dict>
+</plist>
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.guanwenbo.session-command-tunnel.plist
+launchctl print gui/$(id -u)/com.guanwenbo.session-command-tunnel | grep -E "state|pid"
+```
+
+### 4. 验证隧道
+
+```bash
+# ECS 上应出现 sshd 监听该端口
+ssh root@<ECS_IP> "ss -lntp | grep 8444"
+# 本机插件在跑
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/
+```
+
+### 5. 插件面板填公网入口
+
+命令面板 →「会话指挥中心: 打开设置面板」→「公网入口」填 `<ECS_IP>:8444` →「保存并重启服务」。
+该值会进 Host 白名单并列入访问链接；**不填就是 403**。
+
+### 6. 手机
+
+打开 `http://<ECS_IP>:8444/`，用**该宿主机**桌面面板生成的配对码配对一次。
+配对与设备列表每台宿主机各自独立（有效期 30 天），互不影响。
+
+### 排查对照
+
+| 现象 | 原因 |
+|---|---|
+| `403 FORBIDDEN_ORIGIN` | 面板「公网入口」没填 / 没保存（Host 不在白名单） |
+| `502` 或空响应 | 隧道没连上：ECS 上 `ss -lntp \| grep <端口>` 看不到 sshd 监听 |
+| 连接超时 | 阿里云安全组没放通该端口 |
+| 页面正常但接口 401 | 该宿主机上还没配对，用它的配对码重新配对 |

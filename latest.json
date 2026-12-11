@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:24:09.686Z",
+  "generatedAt": "2026-12-11T16:30:17.704Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.6",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.6.piplug",
-      "sha256": "722cdb3b7111d96eb4c1518e4e07cf43fea79b4f9cb1f19258adf0a6280ec43e",
-      "size": 142458,
-      "notes": "v0.5.6：新增「公网入口」设置（extraHosts），可把自建反代/国内中转地址加入 Host 白名单与访问链接。国内中转实测页面 60-80ms、接口 50ms（Funnel 3-6s）。"
+      "version": "0.5.7",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.7.piplug",
+      "sha256": "eb9e28fa5cbd6477b429e3dec680f106b22d3b3e6290fc773fee6906a3e2c1b4",
+      "size": 146769,
+      "notes": "v0.5.7：README 新增「多宿主机：每台机器一个公网端口」，含 ECS nginx 反代块一键命令、macOS launchd 隧道模板、验证步骤与排查对照表。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
