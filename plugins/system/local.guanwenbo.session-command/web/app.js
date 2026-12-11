@@ -651,9 +651,9 @@ hideSessionBtn.addEventListener("click", async () => {
 });
 
 // --- 3) 左滑露出「隐藏」按钮（对齐 iOS swipe action 的手感） ---
-const SWIPE_ACTION_WIDTH = 80;        // 按钮宽度（iOS 约 76-80pt）
-const SWIPE_OPEN_RATIO = 0.45;        // 松手时超过按钮宽度的比例就吸附展开
-const SWIPE_FLICK_VELOCITY = 0.4;     // px/ms，快速轻扫按速度判定方向
+const SWIPE_ACTION_WIDTH = 72;        // 按钮宽度（收窄，更易滑出）
+const SWIPE_OPEN_RATIO = 0.3;         // 松手时超过按钮宽度的比例就吸附展开（越低越灵敏）
+const SWIPE_FLICK_VELOCITY = 0.3;     // px/ms，快速轻扫按速度判定方向
 const SWIPE_RUBBER_FACTOR = 0.28;     // 超出边界后的阻尼系数（橡皮筋）
 let swipeState = null;
 let suppressClickUntil = 0;
@@ -683,6 +683,7 @@ listEl.addEventListener("touchstart", event => {
   const base = wrap.classList.contains("open") ? -SWIPE_ACTION_WIDTH : 0;
   swipeState = {
     wrap,
+    moved: false,          // 只要在卡片上拖动过，就绝不进入详情
     startX: touch.clientX,
     startY: touch.clientY,
     base,
@@ -700,8 +701,10 @@ listEl.addEventListener("touchmove", event => {
   const totalX = touch.clientX - swipeState.startX;
   const totalY = touch.clientY - swipeState.startY;
 
-  // 方向锁定：先动够 8px 决定这一把是横向还是竖向
-  if (!swipeState.locked && (Math.abs(totalX) > 8 || Math.abs(totalY) > 8)) {
+  // 只要位移超过 6px 就标记「拖动过」——无论横竖，松手都不该跳转
+  if (Math.abs(totalX) > 6 || Math.abs(totalY) > 6) swipeState.moved = true;
+  // 方向锁定：横向占优才算滑动手势（否则交给页面滚动）
+  if (!swipeState.locked && (Math.abs(totalX) > 6 || Math.abs(totalY) > 6)) {
     swipeState.locked = Math.abs(totalX) > Math.abs(totalY) ? "x" : "y";
   }
   if (swipeState.locked !== "x") return;
@@ -725,9 +728,9 @@ listEl.addEventListener("touchend", () => {
   swipeState = null;
   if (!current) return;
   current.wrap.classList.remove("dragging");
+  // 拖动过 → 抑制随后的 click，避免「滑一下却进了详情」
+  if (current.moved) suppressClickUntil = Date.now() + 500;
   if (current.locked !== "x") return;
-  const moved = Math.abs(current.shift - current.base) > 8;
-  if (moved) suppressClickUntil = Date.now() + 350;
 
   const shifted = Math.abs(current.shift - current.base);
   const threshold = SWIPE_ACTION_WIDTH * SWIPE_OPEN_RATIO;

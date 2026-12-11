@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T17:09:27.648Z",
+  "generatedAt": "2026-12-11T17:15:18.507Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.6.4",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.4.piplug",
-      "sha256": "944182033fd105788a4d5379fedac06979fb2935e5162b55f5646ad56e8403d0",
-      "size": 188103,
-      "notes": "v0.6.4：左滑手感对齐 iOS——方向锁定、拖动无过渡、橡皮筋阻尼、半开吸附、快速轻扫按速度判定、一次只开一行、点空白收起。"
+      "version": "0.6.5",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.6.5.piplug",
+      "sha256": "195eaed96b3722954eaa16b3275dcf60fc5d23bbd1b38a4d333ddfac842095a4",
+      "size": 188769,
+      "notes": "v0.6.5：修慢慢左滑却进详情——只要在卡片上位移超过 6px 就抑制点击；按钮 72px、吸附 30%、轻扫 0.3，左滑更易触发。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
