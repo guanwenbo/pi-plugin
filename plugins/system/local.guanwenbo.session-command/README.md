@@ -32,7 +32,9 @@
 1. 安装/加载插件后，命令面板执行「会话指挥中心: 打开设置面板」。
 2. 面板选监听地址：仅本机 / 仅 Tailscale / 某张网卡 IP（手机同 Wi-Fi 需选网卡 IP）。
 3. 点「生成配对码」，手机打开站点（`http://<地址>:<端口>/`）输入 6 位码完成配对。
-4. 外网：组好 Tailscale，或开启「HTTPS 入口」（Cloudflare Tunnel）。
+4. **外网访问（推荐）**：Mac 与手机都登录同一 Tailscale 账号；面板把「监听地址」切到
+   「仅 Tailscale（100.x）」，手机浏览器打开 `http://100.x.y.z:端口/` 即可，任何网络（4G/5G）都通。
+   Cloudflare Tunnel 为备用方案，见「已知限制」。
 
 ## 设置项
 
@@ -59,6 +61,12 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
 
 ## 已知限制
 
+- **Cloudflare Tunnel 在本机不可用（已实测）**：装了京东 360buyAD 网络过滤的机器上，
+  cloudflared 找边缘节点要先查 SRV 记录（`_v2-origintunneld._tcp.argotunnel.com`），
+  该查询由 Go 标准库直接读 `/etc/resolv.conf` 发出，**不经过 `/etc/resolver`**，
+  因此会被劫持成 `hijack.serv.360buyAD.local` 导致边缘发现失败；此外免账号 quick tunnel
+  还有 Cloudflare 频率限制（实测 429 Tunnelstore request failed）。
+  → 外网请用 Tailscale（实测可用）。
 - **工具审批依赖宿主网关**：需宿主提供 `agent/pendingInteractive` 与 `tool/resolvePermission`。
   运行时若探测不到，会关闭该功能并在界面提示「当前宿主不支持工具审批」，不会伪造通道。
 - **只有单次授权**：没有「本回合内允许」，一条指令触发多次工具调用时需逐次点确认。

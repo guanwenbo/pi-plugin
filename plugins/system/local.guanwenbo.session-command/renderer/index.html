@@ -124,8 +124,10 @@
   </div>
 
   <div class="card">
-    <h2>HTTPS 入口（Cloudflare Tunnel）</h2>
-    <p>免账号免域名，生成随机公网 HTTPS 网址：任何手机浏览器直接打开（含纯血鸿蒙），且支持系统通知。网址随机但公网可达，不用时请关闭。</p>
+    <h2>HTTPS 入口（Cloudflare Tunnel）· 备用</h2>
+    <p><b>推荐用 Tailscale 外网访问</b>，本项仅在特殊网络下备用。已知问题：在装有京东 360buyAD 网络过滤的机器上，
+    cloudflared 的边缘发现走 SRV 查询（只读 /etc/resolv.conf，无视 /etc/resolver），会被劫持导致隧道连不上；
+    另外免账号 quick tunnel 还有 Cloudflare 频率限制（429）。</p>
     <div class="row">
       <span id="tunnel-status" class="badge off">未开启</span>
       <button id="tunnel-toggle">开启 HTTPS 入口</button>
@@ -330,9 +332,15 @@
     badge.className = "badge " + (status.running ? "on" : "off");
     $("#addr").textContent = status.running ? `${status.bind}:${status.port}` : "";
     $("#error").textContent = status.error ?? "";
-    $("#ts-hint").textContent = status.tailscaleIp
-      ? `检测到 Tailscale（${status.tailscaleIp}）：外网请用 100.x 地址或开启 HTTPS 入口。`
-      : "未检测到 Tailscale 网卡：外网使用请先在 Mac 和手机安装并登录同一 Tailscale 账号。";
+    const tsIp = status.tailscaleIp;
+    if (tsIp) {
+      const usingTailscale = status.bind === "tailscale";
+      $("#ts-hint").innerHTML = usingTailscale
+        ? `✅ 已只绑 Tailscale（${tsIp}）。手机连上同一 tailnet 后访问：<code>http://${tsIp}:${status.port}/</code>`
+        : `检测到 Tailscale（${tsIp}）：外网访问请把「监听地址」切到「仅 Tailscale（${tsIp}）」，再用 <code>http://${tsIp}:${status.port}/</code> 打开（当前绑定 ${status.bind}）。`;
+    } else {
+      $("#ts-hint").textContent = "未检测到 Tailscale 网卡：外网使用请先在 Mac 和手机安装并登录同一 Tailscale 账号。";
+    }
   }
 
   async function refresh() {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T14:35:39.654Z",
+  "generatedAt": "2026-12-11T14:39:44.152Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.4.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.4.0.piplug",
-      "sha256": "c38d7df0a4cf6e386887e2ed802f39ea927e0e17972ccdf0de17df223e01140c",
-      "size": 110159,
-      "notes": "会话指挥中心 v0.4.0：只绑具体地址、Host/Origin 校验、一次性配对码+逐设备吊销、工具单次审批、指令幂等"
+      "version": "0.4.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.4.1.piplug",
+      "sha256": "1b086408b8115f376f527851752d80336db85c87336e1b81b8b703fe66834b3e",
+      "size": 111500,
+      "notes": "v0.4.1：外网主用 Tailscale（100.x），Cloudflare Tunnel 降级为备用并记录 SRV 劫持/429 实测限制"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
