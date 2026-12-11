@@ -14,6 +14,7 @@ const shotBtn = $("#shot"), shotOverlay = $("#shot-overlay"), shotImg = $("#shot
 const shotError = $("#shot-error"), shotRefresh = $("#shot-refresh"), shotClose = $("#shot-close");
 const pairCode = $("#pair-code"), pairLabel = $("#pair-label"), pairSubmit = $("#pair-submit"), pairError = $("#pair-error");
 const modelBtn = $("#model-btn"), modelOverlay = $("#model-overlay"), modelList = $("#model-list"), modelError = $("#model-error"), modelClose = $("#model-close");
+const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
 
 // ---------- 状态 ----------
@@ -540,6 +541,23 @@ async function uploadOne(file) {
   return body.attachment;
 }
 
+// 配对续期：续一次把到期时间推后一个完整周期（30 天）
+pairRenew.addEventListener("click", async () => {
+  pairRenew.disabled = true;
+  try {
+    const result = await api("/api/device/renew", { method: "POST" });
+    if (typeof result.validDays === "number") deviceValidDays = result.validDays;
+    if (typeof result.expiresAt === "number") deviceExpiresAt = result.expiresAt;
+    renderPairBar();
+    await loadSessionInfo();   // 拿最新到期时间与 csrf
+    toast(`已续期：还剩 ${deviceValidDays} 天`);
+  } catch (error) {
+    toast(`续期失败：${error.message}`);
+  } finally {
+    pairRenew.disabled = false;
+  }
+});
+
 attachBtn.addEventListener("click", () => fileInput.click());
 
 fileInput.addEventListener("change", async () => {
@@ -738,11 +756,26 @@ function connectSse() {
 }
 
 // ---------- 启动 ----------
+let deviceExpiresAt = null;
+let deviceValidDays = null;
+
+function renderPairBar() {
+  const isDevice = authKind === "device" && deviceValidDays !== null;
+  pairBar.hidden = !isDevice;
+  if (!isDevice) return;
+  pairText.textContent = `本机配对有效：还剩 ${deviceValidDays} 天`;
+  // 快到期时才提醒续期（7 天内），平时按钮保留可用
+  pairRenew.textContent = deviceValidDays <= 7 ? "续期（即将过期）" : "续期";
+}
+
 async function loadSessionInfo() {
   const info = await api("/api/session-info");
   csrfToken = info.csrf;
   authKind = info.kind;
   toolApprovalsEnabled = info.toolApprovals === true;
+  deviceExpiresAt = typeof info.expiresAt === "number" ? info.expiresAt : null;
+  deviceValidDays = typeof info.validDays === "number" ? info.validDays : null;
+  renderPairBar();
   return info;
 }
 

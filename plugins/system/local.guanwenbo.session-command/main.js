@@ -682,13 +682,36 @@ async function handleApi(req, res, url) {
   }
 
   if (req.method === "GET" && url.pathname === "/api/session-info") {
+    const expiresAt = auth.device ? Number(auth.device.expiresAt) : null;
     sendJson(res, 200, {
       csrf: csrfFor(auth.rawToken),
       kind: auth.kind,
       deviceId: auth.device?.id ?? null,
       label: auth.device?.label ?? "旧 token 链接",
       toolApprovals: deviceAllowed,
+      expiresAt,
+      validDays: expiresAt ? Math.max(0, Math.ceil((expiresAt - Date.now()) / 86_400_000)) : null,
     });
+    return;
+  }
+
+  // 续期：把当前设备的到期时间推后一个完整周期，并重新下发同值 cookie
+  if (req.method === "POST" && url.pathname === "/api/device/renew") {
+    if (auth.kind !== "device" || !auth.device) {
+      sendJson(res, 400, { error: "当前是旧 token 链接，没有可续期的配对记录" });
+      return;
+    }
+    const now = Date.now();
+    const devices = (settings.devices ?? []).map(device =>
+      device.id === auth.device.id ? { ...device, expiresAt: now + DEVICE_TTL_MS, lastActiveAt: now } : device);
+    await saveDevices(devices);
+    const renewed = devices.find(device => device.id === auth.device.id);
+    log("info", `device renewed: ${auth.device.label}`);
+    sendJson(res, 200, {
+      ok: true,
+      expiresAt: renewed?.expiresAt ?? null,
+      validDays: renewed ? Math.ceil((renewed.expiresAt - Date.now()) / 86_400_000) : null,
+    }, { "Set-Cookie": sessionCookie(auth.rawToken, Math.floor(DEVICE_TTL_MS / 1000)) });
     return;
   }
 

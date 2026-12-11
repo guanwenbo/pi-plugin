@@ -113,6 +113,8 @@ node scripts/pack.mjs plugins/system/local.guanwenbo.session-command
   加入 Host 白名单并列入访问链接。国内自建中转实测 50-80ms，Funnel 为 3-6s。
 - v0.5.7：README 增加「多宿主机：每台机器一个公网端口」——含 ECS 反代块一键命令、macOS launchd 模板、验证与排查对照。
 - v0.5.8：手机端可上传文件/图片。`POST /api/upload` 把字节流写进该会话的 **scratch 目录**
+- v0.5.9：手机端显示配对剩余天数并可一键续期。`/api/session-info` 增加 `expiresAt` / `validDays`；
+  新增 `POST /api/device/renew`（续一个完整周期并重新下发同值 cookie）；7 天内按钮提示「即将过期」。
   （宿主只接受 scratch / attachments / 项目目录内的附件路径，写 system tmp 会被拒），
   再把 `{path,name,kind,mimeType,size}` 交给 `agent/prompt` 的 attachments；单文件上限 20MB、每次最多 6 个。
 
@@ -259,3 +261,11 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/
 - 下发白名单：只有本进程刚上传过的路径才会传给宿主（内存 Set），不接受的路径直接丢弃
 - 限制：单文件 20MB、单次最多 6 个；宿主对图片另有约 10MB 的图像内联上限
 - 失败不丢内容：上传失败会 toast 提示；发送失败会把文字还原、附件保留在待发列表
+
+## 配对有效期与续期
+
+- 每台手机配对后 30 天有效；手机列表页顶部显示「本机配对有效：还剩 N 天」
+- 点「续期」调用 `POST /api/device/renew`，把到期时间推后一个完整周期（30 天）并重新下发 `sc_session` cookie
+- 剩余 ≤7 天时按钮文案变成「续期（即将过期）」，主动提醒
+- 旧 token 链接没有配对记录，接口返回 400（提示改用配对码）
+- 续期只影响**当前这台**手机；其他设备的到期时间不变（桌面面板可逐台吊销）

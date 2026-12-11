@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-11T16:34:01.670Z",
+  "generatedAt": "2026-12-11T16:35:54.523Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -31,11 +31,11 @@
       "notes": "首版：字符/滑块/点选识别 + 浏览器 CDP 与 macOS 桌面双操作通道"
     },
     "local.guanwenbo.session-command": {
-      "version": "0.5.8",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.8.piplug",
-      "sha256": "b4ed88d770bf42724179bfca1423e5cce9351366f9afeb2201b05b453de0535d",
-      "size": 155859,
-      "notes": "v0.5.8：手机端可上传图片/文件。新增 POST /api/upload（写入该会话 scratch 目录，宿主只接受会话目录内的附件），随指令通过 agent/prompt 的 attachments 下发；单文件 20MB、单次最多 6 个。"
+      "version": "0.5.9",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.session-command-0.5.9.piplug",
+      "sha256": "a93ec8e71cc649657bb2939580f54b62bbf2826efe30ee0f72bc4dffe2273fcc",
+      "size": 159747,
+      "notes": "v0.5.9：手机端显示配对剩余天数并可一键续期（session-info 增加 expiresAt/validDays，新增 POST /api/device/renew；剩余 ≤7 天时提示即将过期）。"
     },
     "local.guanwenbo.subagent-board": {
       "version": "0.1.11",
