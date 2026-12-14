@@ -22,6 +22,7 @@ const projectError = $("#project-error");
 const restoreHiddenBtn = $("#restore-hidden"), hideSessionBtn = $("#hide-session");
 const turnStateEl = $("#turn-state"), queueChipsEl = $("#queue-chips");
 const detailToggle = $("#detail-toggle"), detailPanel = $("#detail-panel"), detailCaret = $("#detail-caret");
+const sessionIdEl = $("#session-id"), copyIdBtn = $("#copy-id");
 const newProjectTopBtn = $("#new-project-top");
 const pairBar = $("#pair-bar"), pairText = $("#pair-text"), pairRenew = $("#pair-renew");
 const bootStatus = $("#boot-status");
@@ -295,6 +296,7 @@ async function refreshDetail() {
     sessionRunning = running;
     metaEl.innerHTML = `<span class="badge ${st.key}">${esc(st.label)}</span> <span class="meta-path">${esc(session.projectPath ?? "")}</span>`;
     renderModelButton();
+    sessionIdEl.textContent = currentId ?? "";
     renderTurnState();
     earliest = session.hasMoreBefore ? session.messageStart : null;
     earlierBtn.hidden = earliest == null;
@@ -552,6 +554,37 @@ listEl.addEventListener("click", event => {
   const wrap = card.closest(".card-wrap");
   if (wrap?.classList.contains("open")) { closeSwipe(wrap); return; }   // 已滑开时先收起
   openDetail(card.dataset.id);
+});
+
+/** 复制文本：https/localhost 用 clipboard API，http 明文环境回退 execCommand */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* 继续走回退 */ }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+copyIdBtn.addEventListener("click", async () => {
+  if (!currentId) return;
+  const ok = await copyText(currentId);
+  toast(ok ? "会话 ID 已复制" : "复制失败，请长按上面的 ID 手动复制");
 });
 
 // 详情页头部折叠：默认收起，省出聊天区域；状态记住
