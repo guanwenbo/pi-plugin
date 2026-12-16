@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T02:05:09.668Z",
+  "generatedAt": "2026-12-16T02:08:58.293Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "v0.7.0：详情页折叠面板显示会话 ID 并可一键复制（HTTP 明文环境自动回退 execCommand）。"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.12",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.12.piplug",
-      "sha256": "b9f1db218899aac844cb0b1e7dca2d7c7a75d2fe0decb1777f87fecdeece98e7",
-      "size": 151507,
-      "notes": "0.1.12 修复「已结束的 subagent 一直显示运行中」：用运行时的委派清单做对账，账本里还标 running 而运行时里已没有的（没收到结算快照的历史委派）标成「已结束」，不再计入运行中"
+      "version": "0.1.13",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.13.piplug",
+      "sha256": "82ce164970cd3a8f7540e809520c92ffec7e1520b76d3e9a3f0a109ffb1a54e0",
+      "size": 151674,
+      "notes": "0.1.13 对账出来的已结束委派直接按已完成显示（不再单列「已结束」）——不在运行时里就是结束了，统计也计入 completed"
     },
     "gwb.pi-workflow-gates": {
       "version": "0.19.0",
