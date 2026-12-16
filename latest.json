@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T02:08:58.293Z",
+  "generatedAt": "2026-12-16T02:56:07.092Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "v0.7.0：详情页折叠面板显示会话 ID 并可一键复制（HTTP 明文环境自动回退 execCommand）。"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.13",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.13.piplug",
-      "sha256": "82ce164970cd3a8f7540e809520c92ffec7e1520b76d3e9a3f0a109ffb1a54e0",
-      "size": 151674,
-      "notes": "0.1.13 对账出来的已结束委派直接按已完成显示（不再单列「已结束」）——不在运行时里就是结束了，统计也计入 completed"
+      "version": "0.1.14",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.14.piplug",
+      "sha256": "bd4ba4d3c1957761bb35c6c4b6e8f664ebfd408ddfd561f02bca9cad85ad62b3",
+      "size": 152414,
+      "notes": "0.1.14 卡片进度行最前面显示运行这条委派的模型与思考级别（如 Claude-Opus-5.5-joybuilder · high）；没有模型信息的条目省略"
     },
     "gwb.pi-workflow-gates": {
       "version": "0.19.0",
