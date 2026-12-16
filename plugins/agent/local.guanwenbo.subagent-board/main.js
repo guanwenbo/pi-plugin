@@ -380,8 +380,27 @@ function mergeLiveDelegations(recorded, live) {
           },
     );
   }
+  // 对账：运行时里有委派（live 非空）就说明这个会话的 runtime 还在，而且它从不修剪仍然
+  // running 的委派 —— 所以「账本里还标 running、运行时里却没有」的，是**已经结束但没收到
+  // 结算快照**的历史委派（父会话之后没再 TaskWait/TaskList）。把它们标成 ended，别再当在跑。
+  // live 为空时无法区分「运行时没了」和「运行时里没有委派」，保守不动。
+  const runtimeLive = live.length > 0;
   for (const item of recorded) {
     if (item.delegationId !== "" && seen.has(item.delegationId)) continue;
+    if (runtimeLive && item.status === "running") {
+      const lastKnown = item.checkpointAt ?? item.startedAt;
+      const knownMs = item.startedAt === null || lastKnown === null ? null : Math.max(0, lastKnown - item.startedAt);
+      merged.push({
+        ...item,
+        live: false,
+        status: "ended",
+        finished: true,
+        progressSource: "reconciled",
+        // 只知道「开始 → 最后一条落盘」，不到 1 秒的差值没意义，宁可不显示用时
+        elapsedMs: knownMs !== null && knownMs >= 1000 ? knownMs : null,
+      });
+      continue;
+    }
     merged.push({ ...item, live: false });
   }
   merged.sort((left, right) => (right.startedAt ?? right.checkpointAt ?? 0) - (left.startedAt ?? left.checkpointAt ?? 0));
@@ -396,6 +415,7 @@ function summarize(delegations) {
     completed: count("completed"),
     failed: count("failed"),
     stopped: count("stopped") + count("aborted"),
+    ended: count("ended"),
     truncated: false,
     lastStartedAt: delegations.reduce((acc, item) => Math.max(acc, item.startedAt ?? 0), 0) || null,
     lastCheckpointAt: delegations.reduce((acc, item) => Math.max(acc, item.checkpointAt ?? 0), 0) || null,
