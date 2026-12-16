@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T03:40:13.995Z",
+  "generatedAt": "2026-12-16T02:05:09.668Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -38,11 +38,11 @@
       "notes": "v0.7.0：详情页折叠面板显示会话 ID 并可一键复制（HTTP 明文环境自动回退 execCommand）。"
     },
     "local.guanwenbo.subagent-board": {
-      "version": "0.1.11",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.11.piplug",
-      "sha256": "c73f705180173c5ca42b099b122018a5a7582ccb4b272148f55ad8c8603d8c28",
-      "size": 149355,
-      "notes": "0.1.11 修复实时委派看不到简报/步骤：实时条目与落盘账本用了两套 key（live:/d:），board.detail 永远查不到；现在合并时沿用账本 key，查不到再按 delegationId 兜底。真会话验证：170 步 + 简报 4002 字符都能出来"
+      "version": "0.1.12",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.subagent-board-0.1.12.piplug",
+      "sha256": "b9f1db218899aac844cb0b1e7dca2d7c7a75d2fe0decb1777f87fecdeece98e7",
+      "size": 151507,
+      "notes": "0.1.12 修复「已结束的 subagent 一直显示运行中」：用运行时的委派清单做对账，账本里还标 running 而运行时里已没有的（没收到结算快照的历史委派）标成「已结束」，不再计入运行中"
     },
     "gwb.pi-workflow-gates": {
       "version": "0.19.0",
