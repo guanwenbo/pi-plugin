@@ -14,7 +14,7 @@ subagent、跑在哪一步。
 | --- | --- |
 | agent 名（explorer / fixer / code-reviewer…） | Task 调用参数 |
 | 任务简报（description / task 全文，点开看） | Task 调用参数 |
-| 模型、思考级别 | Task 结果 details |
+| 模型、思考级别 | Task 结果 details；**卡片上已直接显示**（`Claude-Opus-5.5-joybuilder · high`） |
 | 状态（运行中 / 已完成 / 失败 / 已停止 / 已中断） | Task 与 TaskWait 快照 |
 | 已用时长（运行中每秒走一格） | startedAt / completedAt |
 | 进度：第几轮、几次工具调用、最近一个工具 | 最近一次上报的检查点 |

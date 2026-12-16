@@ -410,6 +410,13 @@
 
   function progressFor(delegation) {
     var progress = node("div", "card-progress");
+    // 模型放最前面：这条委派是谁在跑（模型没变过的话只有一个；变过会带 modelChangedFrom）
+    if (delegation.model) {
+      var modelText = delegation.model + (delegation.thinking ? " · " + delegation.thinking : "");
+      var modelEl = node("span", "model", modelText);
+      modelEl.title = t("dModel");
+      progress.appendChild(modelEl);
+    }
     if (delegation.turns !== null) progress.appendChild(node("span", "", t("kTurns", { n: delegation.turns })));
     if (delegation.toolCalls !== null) progress.appendChild(node("span", "", t("kTools", { n: delegation.toolCalls })));
     if (delegation.lastTool) progress.appendChild(node("span", "", t("kLastTool", { tool: delegation.lastTool })));

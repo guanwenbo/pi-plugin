@@ -175,7 +175,7 @@ installer 会直接拒的：
 | `diagram/` | [Archify 校验式图表](./plugins/diagram/local.guanwenbo.archify) | `local.guanwenbo.archify` | 1.0.0 |
 | `agent/` | [Ponytail 懒人资深工程师](./plugins/agent/local.guanwenbo.ponytail) | `local.guanwenbo.ponytail` | 1.0.0 |
 | `agent/` | [Captcha Kit 验证码助手](./plugins/agent/local.guanwenbo.captcha-kit) | `local.guanwenbo.captcha-kit` | 0.1.0 |
-| `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.13 |
+| `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.14 |
 | `dev/` | [PI-Workflow Gates 门禁](./plugins/dev/gwb.pi-workflow-gates) | `gwb.pi-workflow-gates` | 0.18.0 |
 | `dev/` | [PI-Workflow Code Review](./plugins/dev/gwb.pi-code-review) | `gwb.pi-code-review` | 0.2.1 |
 | `system/` | [会话指挥中心](./plugins/system/local.guanwenbo.session-command) | `local.guanwenbo.session-command` | 0.4.1 |
