@@ -393,7 +393,9 @@ function mergeLiveDelegations(recorded, live) {
       merged.push({
         ...item,
         live: false,
-        status: "ended",
+        // 不在运行时里 = 已经结束了。没有结算快照就不知道它是成功还是被停/失败，
+        // 但「还在跑」这件事是确定的否定，所以按已结束算：状态记 completed、标 reconciled。
+        status: "completed",
         finished: true,
         progressSource: "reconciled",
         // 只知道「开始 → 最后一条落盘」，不到 1 秒的差值没意义，宁可不显示用时
@@ -415,7 +417,7 @@ function summarize(delegations) {
     completed: count("completed"),
     failed: count("failed"),
     stopped: count("stopped") + count("aborted"),
-    ended: count("ended"),
+    ended: 0,
     truncated: false,
     lastStartedAt: delegations.reduce((acc, item) => Math.max(acc, item.startedAt ?? 0), 0) || null,
     lastCheckpointAt: delegations.reduce((acc, item) => Math.max(acc, item.checkpointAt ?? 0), 0) || null,
