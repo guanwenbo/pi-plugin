@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T10:19:21.476Z",
+  "generatedAt": "2026-12-29T11:39:48.778Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -71,6 +71,13 @@
       "sha256": "caebacea96e4cd25e8ae608b7a79c5cc0ee73c723d4b374eb7dcb3fd7d672470",
       "size": 84753,
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
+    },
+    "local.guanwenbo.system-map": {
+      "version": "0.1.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.1.0.piplug",
+      "sha256": "0d2cb403d686795dd1962fae6f53011c3a9e185801215e202e60b78816102d34",
+      "size": 68224,
+      "notes": "首版：系统能力地图技能 + 5 个零依赖脚本（入口枚举/调用链/摘要/模块页/自检）+ refresh.py 按 base_sha 增量刷新"
     }
   }
 }
