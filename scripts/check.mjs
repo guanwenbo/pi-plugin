@@ -202,6 +202,14 @@ export function validatePlugin(dirInput) {
     errors.push(`version \`${manifest.version}\` 不是 semver（形如 0.1.0）`);
   }
 
+  // 宿主 validateManifest 要求 homepage / repository 是非空字符串；写成对象会被 PLUGIN_INVALID 拒绝。
+  for (const key of ["homepage", "repository"]) {
+    const value = manifest[key];
+    if (value !== undefined && (typeof value !== "string" || !value.trim())) {
+      errors.push(`\`${key}\` 必须是非空字符串，当前是 ${JSON.stringify(value)}`);
+    }
+  }
+
   // —— 贡献路径都要存在且在插件目录内 ——
   const declaredPaths = [];
   const addPath = (value, label) => {

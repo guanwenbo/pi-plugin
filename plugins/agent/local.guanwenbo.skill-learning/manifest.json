@@ -143,10 +143,7 @@
     "notify",
     "models.list"
   ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/guanwenbo/pi-plugin"
-  },
+  "repository": "https://github.com/guanwenbo/pi-plugin",
   "schemaVersion": 1,
-  "version": "0.3.0"
+  "version": "0.3.1"
 }

@@ -227,10 +227,7 @@
     "net.fetch",
     "ui.panel"
   ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/guanwenbo/pi-plugin"
-  },
+  "repository": "https://github.com/guanwenbo/pi-plugin",
   "safetyNotes": "Reads .workflow/knowhow and .workflow/specs in the open project. Writes only after you answer the in-chat confirmation card (or press Save in the review panel): new files in .workflow/knowhow, and the status/related fields of an old knowhow entry you chose to replace or link. Pending proposals are kept in .workflow/knowledge-inbox (git-ignored); the card path deletes them once handled, the panel marks them done. Includes an agent extension that runs inside the agent process; it adds retrieved entry titles to your messages and performs the confirmed writes, confined to those two directories. Optional Jev dedup is off by default; when you enable it and enter a key, proposed items and up to 3 similar existing entries are sent to api.typesafe.ai or openrouter.ai. The Jev key is stored in plain text in PI-Desktop plugin settings. Symbolic links anywhere under .workflow, including .workflow itself, are refused, so nothing outside the project is read or written. The project root is pinned when the session starts and refused if it is replaced later. Hard links, special files and files over 256 KB are skipped. Retrieved entries are presented to the model as project data, not instructions. A confirmed save also rebuilds .workflow/knowhow/INDEX.md from the entries (deterministic, grouped by cue); INDEX.md itself is never read as an entry.",
   "schemaVersion": 1,
   "ui": {
@@ -240,5 +237,5 @@
       "zh-CN": "确认知识沉淀"
     }
   },
-  "version": "0.4.0"
+  "version": "0.4.1"
 }

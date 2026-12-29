@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.4.1（fork：local.guanwenbo.project-knowledge）
+
+修 0.4.0 装不上的问题：manifest 的 `repository` 写成对象，宿主校验要求非空字符串（`PLUGIN_INVALID: manifest.repository must be a non-empty string`）。改为字符串 URL；仓库的 `scripts/check.mjs` 同步加了对 `homepage`/`repository` 必须是非空字符串的检查。
+
 ## 0.4.0（fork：local.guanwenbo.project-knowledge）
 
 Fork 自 AXC00 的 `axc00.project-knowledge` 0.3.3（MIT，见 `LICENSE`）。

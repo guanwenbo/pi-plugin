@@ -27,7 +27,7 @@ try {
 const store = require("./skill-store.js");
 const prompts = require("./review-prompt.js");
 const compose = require("./prompt-compose.js");
-const PLUGIN_VERSION = "0.3.0";
+const PLUGIN_VERSION = "0.3.1";
 const PLUGIN_ID = "local.guanwenbo.skill-learning";
 
 let Type;

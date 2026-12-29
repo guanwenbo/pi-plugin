@@ -2,7 +2,7 @@
 
 [中文](#中文) · [English](#english)
 
-> **Fork 说明**：本插件是 [`axc00.project-knowledge`](https://github.com/AXC00/pi-desktop-plugins-skills/tree/main/plugins/axc00.project-knowledge) 0.3.3 的 fork，沿用原 MIT 许可（见 [LICENSE](./LICENSE)，版权归 AXC00）。改动（0.4.0）：条目多四个 frontmatter 字段 `cue` / `evidence` / `confidence` / `verdict`（propose → 卡片 → 面板 → 落盘），`loadCorpus` 显式忽略 `INDEX.md`，每次确认保存后按 `cue` 确定性重建 `.workflow/knowhow/INDEX.md`。插件 id 改为 `local.guanwenbo.project-knowledge`，工具前缀随之变成 `plugin_local_guanwenbo_project_knowledge_`。原版与本版不要同时启用。
+> **Fork 说明**：本插件是 [`axc00.project-knowledge`](https://github.com/AXC00/pi-desktop-plugins-skills/tree/main/plugins/axc00.project-knowledge) 0.3.3 的 fork，沿用原 MIT 许可（见 [LICENSE](./LICENSE)，版权归 AXC00）。改动（0.4.0）：条目多四个 frontmatter 字段 `cue` / `evidence` / `confidence` / `verdict`（propose → 卡片 → 面板 → 落盘），`loadCorpus` 显式忽略 `INDEX.md`，每次确认保存后按 `cue` 确定性重建 `.workflow/knowhow/INDEX.md`。插件 id 改为 `local.guanwenbo.project-knowledge`，工具前缀随之变成 `plugin_local_guanwenbo_project_knowledge_`。原版与本版不要同时启用。0.4.1 修 `repository` 必须是字符串（对象会被宿主 `PLUGIN_INVALID` 拒绝）。
 
 ---
 

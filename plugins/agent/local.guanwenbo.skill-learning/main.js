@@ -12,7 +12,7 @@ const store = require("./src/skill-store.js");
 const prompts = require("./src/review-prompt.js");
 const apply = require("./src/review-apply.js");
 
-const PLUGIN_VERSION = "0.3.0";
+const PLUGIN_VERSION = "0.3.1";
 
 let pollTimer;
 let running = false;
