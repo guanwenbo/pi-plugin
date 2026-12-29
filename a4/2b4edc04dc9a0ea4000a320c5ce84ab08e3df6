@@ -1,0 +1,26 @@
+README.md
+  h_b98c004121ae66 180
+latest.json
+  h_b98c004121ae66 3,76-80
+plugins/agent/local.guanwenbo.system-map/README.md
+  h_b98c004121ae66 37-43
+plugins/agent/local.guanwenbo.system-map/manifest.json
+  h_b98c004121ae66 5
+plugins/agent/local.guanwenbo.system-map/scripts/refresh.py
+  h_b98c004121ae66 21,50-51,53,68
+plugins/agent/local.guanwenbo.system-map/scripts/scan.py
+  h_b98c004121ae66 8-10,361,365
+plugins/agent/local.guanwenbo.system-map/skills/system-map.md
+  h_b98c004121ae66 38-39,42,44-45,47-49,62-68,109,113-115,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a42b4edc04dc9a0ea4000a320c5ce84ab08e3df6",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
