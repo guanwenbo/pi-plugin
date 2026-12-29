@@ -1,0 +1,56 @@
+README.md
+  h_b98c004121ae66 179-180
+plugins/agent/local.guanwenbo.ponytail/manifest.json
+  h_b98c004121ae66 5,44
+plugins/agent/local.guanwenbo.ponytail/skills/ponytail-review.md
+  h_b98c004121ae66 58-59
+plugins/agent/local.guanwenbo.project-knowledge/CHANGELOG.md
+  h_b98c004121ae66 1-51
+plugins/agent/local.guanwenbo.project-knowledge/LICENSE
+  h_b98c004121ae66 1-21
+plugins/agent/local.guanwenbo.project-knowledge/README.md
+  h_b98c004121ae66 1-181
+plugins/agent/local.guanwenbo.project-knowledge/core.js
+  h_b98c004121ae66 1-936
+plugins/agent/local.guanwenbo.project-knowledge/extension.js
+  h_b98c004121ae66 1-382
+plugins/agent/local.guanwenbo.project-knowledge/main.js
+  h_b98c004121ae66 1-215
+plugins/agent/local.guanwenbo.project-knowledge/manifest.json
+  h_b98c004121ae66 1-244
+plugins/agent/local.guanwenbo.project-knowledge/renderer/index.html
+  h_b98c004121ae66 1-204
+plugins/agent/local.guanwenbo.skill-learning/LICENSE
+  h_b98c004121ae66 1-373
+plugins/agent/local.guanwenbo.skill-learning/README.md
+  h_b98c004121ae66 1-33
+plugins/agent/local.guanwenbo.skill-learning/main.js
+  h_b98c004121ae66 1-270
+plugins/agent/local.guanwenbo.skill-learning/manifest.json
+  h_b98c004121ae66 1-152
+plugins/agent/local.guanwenbo.skill-learning/skills/skill-learning.md
+  h_b98c004121ae66 1-64
+plugins/agent/local.guanwenbo.skill-learning/src/extension.js
+  h_b98c004121ae66 1-362
+plugins/agent/local.guanwenbo.skill-learning/src/prompt-compose.js
+  h_b98c004121ae66 1-114
+plugins/agent/local.guanwenbo.skill-learning/src/review-apply.js
+  h_b98c004121ae66 1-54
+plugins/agent/local.guanwenbo.skill-learning/src/review-prompt.js
+  h_b98c004121ae66 1-135
+plugins/agent/local.guanwenbo.skill-learning/src/skill-store.js
+  h_b98c004121ae66 1-645
+plugins/agent/local.guanwenbo.skill-learning/views/library.html
+  h_b98c004121ae66 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "922092e5a527f057e5be6f04a6fb95bbf161adea",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
