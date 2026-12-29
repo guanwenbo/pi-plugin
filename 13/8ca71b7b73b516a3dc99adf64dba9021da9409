@@ -1,0 +1,30 @@
+README.md
+  h_b98c004121ae66 179-180
+plugins/agent/local.guanwenbo.project-knowledge/CHANGELOG.md
+  h_b98c004121ae66 3-6
+plugins/agent/local.guanwenbo.project-knowledge/README.md
+  h_b98c004121ae66 5
+plugins/agent/local.guanwenbo.project-knowledge/manifest.json
+  h_b98c004121ae66 230,240
+plugins/agent/local.guanwenbo.skill-learning/README.md
+  h_b98c004121ae66 5,14
+plugins/agent/local.guanwenbo.skill-learning/main.js
+  h_b98c004121ae66 15
+plugins/agent/local.guanwenbo.skill-learning/manifest.json
+  h_b98c004121ae66 146,148
+plugins/agent/local.guanwenbo.skill-learning/src/extension.js
+  h_b98c004121ae66 30
+scripts/check.mjs
+  h_b98c004121ae66 205-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "138ca71b7b73b516a3dc99adf64dba9021da9409",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
