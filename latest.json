@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T07:33:54.533Z",
+  "generatedAt": "2026-12-29T10:19:21.476Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -59,18 +59,18 @@
       "notes": "0.18.0：插件迁入 pi-plugin 仓库发布；自更新通道改为本仓 latest.json（按 id 取条目、sha256 校验），id 与全部工具不变；工作流资产在 workflow/，打包前自动内嵌"
     },
     "local.guanwenbo.project-knowledge": {
-      "version": "0.4.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.project-knowledge-0.4.0.piplug",
-      "sha256": "3a5d64df057a5d132ed464dd41ea423a6dac984ac54a416a555ac7277cff4cfc",
-      "size": 122578,
-      "notes": "0.4.0 fork：条目新增 cue/evidence/confidence/verdict 四个 frontmatter 字段（propose 必填、确认卡片与面板都显示、落盘写入，旧条目兼容）；loadCorpus 忽略 INDEX.md，每次确认保存后按 cue 确定性重建 .workflow/knowhow/INDEX.md；id 改为 local.guanwenbo.project-knowledge，工具前缀变为 plugin_local_guanwenbo_project_knowledge_*"
+      "version": "0.4.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.project-knowledge-0.4.1.piplug",
+      "sha256": "0b8094d19a0bb8b6c9a94191fe45395f764de8085d3e74fdaf132e2536d4a9df",
+      "size": 122998,
+      "notes": "0.4.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）；仓库 check.mjs 增加 homepage/repository 必须为非空字符串的检查。其余同 0.4.0：cue/evidence/confidence/verdict 字段、忽略 INDEX.md、按 cue 重建 INDEX.md"
     },
     "local.guanwenbo.skill-learning": {
-      "version": "0.3.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.skill-learning-0.3.0.piplug",
-      "sha256": "3a7276edf0dc5cdbc17a28dc29d9e3c6e27b2cb50c4b7c0aa3421a91567db026",
-      "size": 84697,
-      "notes": "0.3.0 fork：插件 id 改为 local.guanwenbo.skill-learning（命令 id/PLUGIN_ID 同步）；skills/skill-learning.md 与 REVIEW_SYSTEM 增加四条硬门槛（无前后行为对比不写、confounded 收窄到单一机制或 NO_ENTRY、一次最多一条 lesson、KEEP_BASE 与 NO_ENTRY 是合法结果）；补 MPL-2.0 LICENSE"
+      "version": "0.3.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.skill-learning-0.3.1.piplug",
+      "sha256": "caebacea96e4cd25e8ae608b7a79c5cc0ee73c723d4b374eb7dcb3fd7d672470",
+      "size": 84753,
+      "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     }
   }
 }
