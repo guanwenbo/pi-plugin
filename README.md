@@ -176,6 +176,8 @@ installer 会直接拒的：
 | `agent/` | [Ponytail 懒人资深工程师](./plugins/agent/local.guanwenbo.ponytail) | `local.guanwenbo.ponytail` | 1.0.0 |
 | `agent/` | [Captcha Kit 验证码助手](./plugins/agent/local.guanwenbo.captcha-kit) | `local.guanwenbo.captcha-kit` | 0.1.0 |
 | `agent/` | [Subagent 看板](./plugins/agent/local.guanwenbo.subagent-board) | `local.guanwenbo.subagent-board` | 0.1.14 |
+| `agent/` | [Project Knowledge 项目知识库（fork）](./plugins/agent/local.guanwenbo.project-knowledge) | `local.guanwenbo.project-knowledge` | 0.4.0 |
+| `agent/` | [Skill Learning 技能学习（fork）](./plugins/agent/local.guanwenbo.skill-learning) | `local.guanwenbo.skill-learning` | 0.3.0 |
 | `dev/` | [PI-Workflow Gates 门禁](./plugins/dev/gwb.pi-workflow-gates) | `gwb.pi-workflow-gates` | 0.18.0 |
 | `dev/` | [PI-Workflow Code Review](./plugins/dev/gwb.pi-code-review) | `gwb.pi-code-review` | 0.2.1 |
 | `system/` | [会话指挥中心](./plugins/system/local.guanwenbo.session-command) | `local.guanwenbo.session-command` | 0.4.1 |

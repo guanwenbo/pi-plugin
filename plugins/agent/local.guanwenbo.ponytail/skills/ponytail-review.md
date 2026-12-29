@@ -55,6 +55,8 @@ This is a report the user asked for, so give it in full.
 
 ## 3. Check before you report
 
+没有发现是合法答案，不要凑数编问题；每条发现必须引到具体 path:line 或具体执行对比，引不出就不写。
+
 - Every finding needs a concrete case: "this input or situation leads to this
   wrong result". No case, no finding.
 - Re-read the lines and confirm: the caller exists, the value can really be

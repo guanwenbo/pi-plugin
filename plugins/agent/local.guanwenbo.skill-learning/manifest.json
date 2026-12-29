@@ -1,0 +1,152 @@
+{
+  "activationEvents": [
+    "onStartup"
+  ],
+  "author": "TheFlareStar (upstream, MPL-2.0); fork maintained by guanwenbo",
+  "contributes": {
+    "agentExtensions": [
+      "src/extension.js"
+    ],
+    "commands": [
+      {
+        "id": "local.guanwenbo.skill-learning.open",
+        "keywords": [
+          "skill",
+          "learn",
+          "library"
+        ],
+        "title": "Skill Learning: Library"
+      },
+      {
+        "id": "local.guanwenbo.skill-learning.review-now",
+        "keywords": [
+          "skill",
+          "review"
+        ],
+        "title": "Skill Learning: Drain review queue"
+      }
+    ],
+    "services": [
+      {
+        "id": "reviewer",
+        "label": "Skill review worker"
+      }
+    ],
+    "settings": [
+      {
+        "default": true,
+        "key": "enabled",
+        "title": "Enable learning loop",
+        "type": "boolean"
+      },
+      {
+        "default": true,
+        "key": "reviewEnabled",
+        "title": "Background review after long turns",
+        "type": "boolean"
+      },
+      {
+        "default": 10,
+        "key": "reviewAfterToolCalls",
+        "title": "Min tool calls before review",
+        "type": "number"
+      },
+      {
+        "default": 80,
+        "description": "Maximum number of learned skills before requiring patches instead of new skills (0 = unlimited).",
+        "key": "maxSkills",
+        "title": "Max learned skills (0 = unlimited)",
+        "type": "number"
+      },
+      {
+        "default": "global",
+        "enum": [
+          {
+            "label": "Global (~/.agents/skills)",
+            "value": "global"
+          },
+          {
+            "label": "Project (.agents/skills)",
+            "value": "project"
+          }
+        ],
+        "key": "scope",
+        "title": "Skill scope",
+        "type": "select"
+      },
+      {
+        "default": "notify",
+        "enum": [
+          {
+            "label": "Silent",
+            "value": "off"
+          },
+          {
+            "label": "Toast on write",
+            "value": "notify"
+          }
+        ],
+        "key": "writeApproval",
+        "title": "Write approval",
+        "type": "select"
+      },
+      {
+        "default": "",
+        "key": "modelKey",
+        "title": "Review model (providerId/modelId, empty = first available)",
+        "type": "string"
+      }
+    ],
+    "skills": [
+      "skills/skill-learning.md"
+    ],
+    "views": [
+      {
+        "entry": "views/library.html",
+        "icon": "book",
+        "id": "library",
+        "order": 40,
+        "title": {
+          "en": "Learned skills",
+          "zh-CN": "已学技能"
+        }
+      }
+    ]
+  },
+  "description": "Turns finished work into SKILL.md. Long sessions get a silent background review.",
+  "engines": {
+    "piDesktop": ">=0.14.0"
+  },
+  "homepage": "https://github.com/guanwenbo/pi-plugin/tree/main/plugins/agent/local.guanwenbo.skill-learning",
+  "i18n": {
+    "en": {
+      "description": "Turns finished work into SKILL.md. Long sessions get a silent background review.",
+      "name": "Skill Learning",
+      "safetyNotes": "Requests agent.extension (unsandboxed sidecar code, same trust as the agent itself), agent.complete (one-shot LLM with tools disabled), and agent.prompt.inject (a short catalog skill). Skill files are written with Node fs only as direct children of ~/.agents/skills/<name>/ or <project>/.agents/skills/<name>/. User/marketplace skills this plugin did not create are never modified. Background review does not post into the chat transcript."
+    },
+    "zh-CN": {
+      "description": "做完一轮把还能再用的流程写成 SKILL.md。长会话会静默复盘。",
+      "name": "技能学习",
+      "safetyNotes": "需要 agent.extension（在 sidecar 内运行，信任级别与 Agent 相同）、agent.complete（无工具的一次性补全）、agent.prompt.inject（一条短目录 skill）。写盘只用 Node fs，且写成技能界面能扫到的直接子目录；不改本插件未创建的用户/市场 skill。后台复盘不写入聊天。"
+    }
+  },
+  "id": "local.guanwenbo.skill-learning",
+  "license": "MPL-2.0",
+  "main": "main.js",
+  "name": "Skill Learning",
+  "permissions": [
+    "agent.extension",
+    "agent.complete",
+    "agent.prompt.inject",
+    "background.service",
+    "ui.view",
+    "notify",
+    "models.list"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guanwenbo/pi-plugin"
+  },
+  "schemaVersion": 1,
+  "version": "0.3.0"
+}

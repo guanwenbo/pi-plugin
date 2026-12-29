@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.ponytail",
   "name": "Ponytail",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lazy senior dev mode for your coding agent: the smallest complete change, reuse before new code, reviews that read beyond the diff. Adapted from DietrichGebert/ponytail (MIT).",
   "main": "main.cjs",
   "author": "Dietrich Gebert (upstream); PI-Desktop adaptation by guanwenbo",
@@ -41,6 +41,6 @@
       "safetyNotes": "仅向 Agent 提示词注入技能说明，不访问文件系统、网络或密钥。会改变 Agent 写代码风格（更小改动、优先复用）；在插件页禁用即可恢复默认行为。"
     }
   },
-  "changelog": "1.0.0 — First official PI-Desktop release. Migrated from DietrichGebert/ponytail v5.3.3 (MIT): core lazy-senior-dev ruleset, ponytail-review, ponytail-audit, ponytail-debt, and a Desktop-adapted help card. Claude Code-only band/board/hooks and the gain scoreboard are not included.",
+  "changelog": "1.0.1 — ponytail-review: finding nothing is a legitimate answer, do not pad with invented problems; every finding must cite a concrete path:line or a before/after execution comparison, and is left out when it cannot. 1.0.0 — First official PI-Desktop release. Migrated from DietrichGebert/ponytail v5.3.3 (MIT): core lazy-senior-dev ruleset, ponytail-review, ponytail-audit, ponytail-debt, and a Desktop-adapted help card. Claude Code-only band/board/hooks and the gain scoreboard are not included.",
   "safetyNotes": "Prompt-injection only (agent.prompt.inject). No fs/net/secret permissions. Upstream rules never cut validation, error handling, security, or accessibility."
 }
