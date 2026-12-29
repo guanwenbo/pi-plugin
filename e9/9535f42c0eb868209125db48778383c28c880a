@@ -1,0 +1,32 @@
+README.md
+  h_b98c004121ae66 180
+latest.json
+  h_b98c004121ae66 3,76-80
+plugins/agent/local.guanwenbo.system-map/main.js
+  h_b98c004121ae66 18
+plugins/agent/local.guanwenbo.system-map/manifest.json
+  h_b98c004121ae66 5
+plugins/agent/local.guanwenbo.system-map/scripts/chain.py
+  h_b98c004121ae66 279,411-412,414-415,451-452
+plugins/agent/local.guanwenbo.system-map/scripts/refresh.py
+  h_b98c004121ae66 64-70,74,91,100,109-118
+plugins/agent/local.guanwenbo.system-map/scripts/render_module.py
+  h_b98c004121ae66 11,70-82,97-98,160
+plugins/agent/local.guanwenbo.system-map/scripts/scan.py
+  h_b98c004121ae66 37-38,40-47,85-89,193,207-210,214-216,311-312,324-332,339-342,345,365,377-379,507-513
+plugins/agent/local.guanwenbo.system-map/scripts/verify.py
+  h_b98c004121ae66 46,85-87,90-91,95,99-101,181-195
+plugins/agent/local.guanwenbo.system-map/skills/system-map.md
+  h_b98c004121ae66 59,80,96,138,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e99535f42c0eb868209125db48778383c28c880a",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
