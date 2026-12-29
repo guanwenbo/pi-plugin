@@ -67,7 +67,7 @@ PO_TABLE = {}
 
 def _build_table_maps():
     # mybatis mapper xml: namespace -> tables
-    for xml in glob.glob(os.path.join(ROOT, "**", "mapper", "*.xml"), recursive=True):
+    for xml in glob.glob(os.path.join(ROOT, "**", "mapper", "**", "*.xml"), recursive=True):
         try:
             t = read(xml)
         except Exception:
@@ -84,7 +84,8 @@ def _build_table_maps():
             t = read(p)
         except Exception:
             continue
-        m = re.search(r'@TableName\s*\(\s*(?:value\s*=\s*)?"([^"]+)"', t)
+        m = re.search(r'@TableName\s*\(\s*(?:value\s*=\s*)?"?([\w]+)"?', t) or \
+            re.search(r'@TableName\s+([a-z_][\w]*)', t)
         if m:
             PO_TABLE[fqn] = m.group(1)
 
@@ -185,8 +186,10 @@ def parse_class(fqn):
                 continue
             block, _end = brace_block(text, offsets[i] + tail.index("{"))
             pre = "".join(lines[max(0, i - 4):i])
+            rm = re.match(r"^\s*(?:(?:public|private|protected|static|final|synchronized|abstract|default)\s+)*(?:<[^>]+>\s+)?([\w<>\[\],\.\?]+?)\s+" + re.escape(name) + r"\s*\(", raw)
+            ret = rm.group(1) if rm else ""
             info["methods"].setdefault(name, {
-                "line": i + 1, "body": block, "ann": pre,
+                "line": i + 1, "body": block, "ann": pre, "ret": ret,
                 "tx": "@Transactional" in pre, "async": "@Async" in pre,
             })
             continue
@@ -215,6 +218,12 @@ def parse_class(fqn):
                     info["field_keys"][name] = lm.group(1)
                     info.setdefault("laf_fields", {})[name] = lm.group(1)
 
+    # @BootReference 字段（DongBoot 注解式下游引用）
+    for m in re.finditer(r"@BootReference\b.*?;", text, re.S):
+        chunk = m.group(0)
+        fm = re.search(r"(?:private|protected|public)\s+([A-Z]\w+)(?:<[^>]*>)?\s+(\w+)\s*;", chunk)
+        if fm:
+            info.setdefault("boot_refs", {})[fm.group(2)] = fm.group(1)
     for mname, m in info["methods"].items():
         for fname, key in (info.get("laf_fields") or {}).items():
             if re.search(r"\b" + re.escape(fname) + r"\b", m["body"]):
@@ -314,6 +323,26 @@ def walk(entry_fqn, entry_method, seed_cls=None):
             if re.search(r"(jmqProducer|producer|Producer)\.\w+\s*\(", line):
                 for k in KEY_RE.findall(line):
                     signals["mq_key"].add(k)
+        # 1) 直接调用外部接口字段（类型不在本仓库）→ 下游
+        for fname, ftype in info["fields"].items():
+            simple = re.sub(r"<.*", "", ftype).strip().split(".")[-1]
+            if simple and simple[0].isupper() and resolve_type(ftype, fqn) is None:
+                if re.search(r"\b" + re.escape(fname) + r"\s*\.\s*(\w+)\s*\(", body):
+                    for mm2 in re.finditer(r"\b" + re.escape(fname) + r"\s*\.\s*(\w+)\s*\(", body):
+                        signals["rpc"].add(f"{simple}#{mm2.group(1)}")
+        # 2) 链式：a.getter().method(...)，getter 返回外部接口
+        for cm2 in re.finditer(r"(\w+)\s*\.\s*(\w+)\s*\(\s*\)\s*\.\s*(\w+)\s*\(", body):
+            recv2, getter, method2 = cm2.group(1), cm2.group(2), cm2.group(3)
+            recv_type = info["fields"].get(recv2)
+            if not recv_type:
+                continue
+            rc_fqn = resolve_type(recv_type, fqn)
+            if rc_fqn and rc_fqn in FQN:
+                rt = parse_class(rc_fqn)["methods"].get(getter, {}).get("ret")
+                if rt:
+                    rs = re.sub(r"<.*", "", rt).strip().split(".")[-1]
+                    if rs and rs[0].isupper() and resolve_type(rt, rc_fqn) is None:
+                        signals["rpc"].add(f"{rs}#{method2}")
         # follow calls
         for cm in CALL_RE.finditer(body):
             recv, name = cm.group("recv"), cm.group("method")
@@ -325,6 +354,9 @@ def walk(entry_fqn, entry_method, seed_cls=None):
             target_type, target_fqn = None, None
             if recv:
                 r = recv.split(".")[-1]
+                if r in (info.get("boot_refs") or {}):
+                    signals["rpc"].add(f"{info['boot_refs'][r]}#{name}")
+                    continue
                 if r in info["fields"]:
                     target_type = info["fields"][r]
                     target_fqn = resolve_type(target_type, fqn)
@@ -415,7 +447,7 @@ def main():
         except Exception:
             out = {}
     for e in entries:
-        if e["kind"] not in ("jsf", "jsf-man", "http"):
+        if e["kind"] not in ("jsf", "jsf-man", "http", "mq-consume", "job"):
             continue
         if ONLY is not None and e["id"] not in ONLY:
             continue
@@ -426,10 +458,22 @@ def main():
         if e["kind"] == "http":
             # coord is "POST /path"; method name is the tail of id
             m = e["id"].split("#")[-1]
-        if not m:
-            continue
         info = parse_class(fqn)
-        if m not in info["methods"]:
+        if e["kind"] in ("mq-consume", "job"):
+            # 入口没有 #method：取该方法行号对应的 public 方法；job 优先 execute
+            line = (e.get("code") or {}).get("line")
+            cand = None
+            for mname, mi in info["methods"].items():
+                if line and mi.get("line") == line:
+                    cand = mname
+                    break
+            if not cand and e["kind"] == "job" and "execute" in info["methods"]:
+                cand = "execute"
+            if not cand:
+                pubs = list(info["methods"].keys())
+                cand = pubs[0] if pubs else None
+            m = cand
+        if not m or m not in info["methods"]:
             continue
         out[e["id"]] = walk(fqn, m)
 

@@ -116,6 +116,12 @@ def clean(s, limit=110):
     s = s.strip(" /").strip()
     return s[:limit]
 
+def class_doc(text):
+    """class-level javadoc 的第一句（MQ listener / job 的『职责』用）"""
+    m = re.search(r"/\*\*(.*?)\*/\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:public\s+)?(?:final\s+)?class\b", text, re.S)
+    return doc_line("/**" + m.group(1) + "*/") if m else ""
+
+
 def doc_line(doc):
     if not doc:
         return ""
@@ -238,40 +244,50 @@ def controllers():
                 mm = re.search(r'@RequestMapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]*)"', lines[k])
                 if mm:
                     clsmap = mm.group(1)
-            last_doc = ""
-            for i, line in enumerate(lines[cls_idx + 1:], start=cls_idx + 2):
-                s = line.strip()
-                if s.startswith("/**"):
-                    buf = s
-                    j = i - 1
-                    while "*/" not in buf and j + 1 < len(lines):
-                        j += 1
-                        buf += lines[j].strip()
-                    last_doc = doc_line(buf)
-                    continue
-                if s.startswith("@ApiOperation"):
-                    m2 = re.search(r'"([^"]+)"', s)
-                    if m2:
-                        last_doc = clean(m2.group(1))
-                    continue
-                mm = MAPPING_RE.search(s)
+            for i in range(cls_idx + 1, len(lines)):
+                mm = MAPPING_RE.search(lines[i].strip())
                 if not mm:
                     continue
                 verb, sub = mm.group(1), mm.group(2)
                 if verb == "RequestMapping" and sub == "":
                     continue
+                k_hit = None
                 for k in range(i, min(i + 14, len(lines))):
                     md = re.search(r"\bpublic\s+[\w<>\[\],\.\?\s]+\s+(\w+)\s*\(", lines[k])
                     if md:
-                        path = (clsmap.rstrip("/") + "/" + sub.lstrip("/")) if sub else clsmap
-                        path = "/" + path.lstrip("/")
-                        out.append({
-                            "cls": fqn, "method": md.group(1), "path": path,
-                            "http": {"GetMapping": "GET", "PostMapping": "POST"}.get(verb, "ANY"),
-                            "doc": last_doc, "file": rel(p), "line": k + 1,
-                        })
+                        k_hit = k
                         break
-                last_doc = ""
+                if k_hit is None:
+                    continue
+                # 文档：在「映射注解前后到方法签名」之间找 @ApiOperation / javadoc（注解顺序可能颠倒）
+                doc = ""
+                t = max(0, i - 8)
+                while t < k_hit:
+                    seg = lines[t].strip()
+                    if seg.startswith("@ApiOperation"):
+                        m2 = re.search(r'"([^"]+)"', seg)
+                        if m2:
+                            doc = clean(m2.group(1))
+                        t += 1
+                        continue
+                    if seg.startswith("/**"):
+                        buf = seg
+                        j = t
+                        while "*/" not in buf and j + 1 < len(lines):
+                            j += 1
+                            buf += lines[j].strip()
+                        doc = doc_line(buf)
+                        t = j + 1
+                        continue
+                    t += 1
+                md = re.search(r"\bpublic\s+[\w<>\[\],\.\?\s]+\s+(\w+)\s*\(", lines[k_hit])
+                path = (clsmap.rstrip("/") + "/" + sub.lstrip("/")) if sub else clsmap
+                path = "/" + path.lstrip("/")
+                out.append({
+                    "cls": fqn, "method": md.group(1), "path": path,
+                    "http": {"GetMapping": "GET", "PostMapping": "POST"}.get(verb, "ANY"),
+                    "doc": doc, "file": rel(p), "line": k_hit + 1,
+                })
     return out
 
 # ---------------- 3. MQ consumers ----------------
@@ -298,7 +314,7 @@ def annotation_mq():
                     method_line = k + 1
                     break
             out.append({"topic_key": topics[0] if topics else "(unknown)", "cls": fqn.split(".")[-1],
-                        "var": "", "file": rel(p), "line": method_line})
+                        "var": "", "file": rel(p), "line": method_line, "what": class_doc(text)})
     return out
 
 def mq_consumers():
@@ -332,7 +348,8 @@ def mq_consumers():
                 if "onMessage" in l and "public" in l:
                     line = i
                     break
-        out.append({"topic_key": key, "var": var, "cls": cls or var, "file": rel(lf), "line": line})
+        out.append({"topic_key": key, "var": var, "cls": cls or var, "file": rel(lf), "line": line,
+                    "what": class_doc(read(lf)) if lf else ""})
     return _uniq_mq(out)
 
 def _uniq_mq(out):
@@ -353,7 +370,7 @@ def annotation_jobs():
         if "@DongJob" not in text:
             continue
         line = next((i + 1 for i, l in enumerate(read(p).splitlines()) if "@DongJob" in l), None)
-        out.append({"name": fqn.split(".")[-1], "src": rel(p), "line": line})
+        out.append({"name": fqn.split(".")[-1], "src": rel(p), "line": line, "what": class_doc(read(p))})
     return out
 
 def jobs():
@@ -364,7 +381,7 @@ def jobs():
         for line in read(f).splitlines():
             m = re.match(r"jdd\.easyjob\.desc\.(\w+)\s*=", line.strip())
             if m:
-                out.append({"name": m.group(1), "src": rel(f), "line": None})
+                out.append({"name": m.group(1), "src": rel(f), "line": None, "what": ""})
     seen, uniq = set(), []
     for j in out:
         if j["name"] in seen:
@@ -441,13 +458,13 @@ def main():
         entries.append({
             "id": f"mq/{q['cls']}" + ("" if q['cls'] != q.get('var') else ""), "kind": "mq-consume",
             "module": module_of(q["cls"], q["topic_key"]),
-            "coord": q["topic_key"], "role": "async", "what": "",
+            "coord": q["topic_key"], "role": "async", "what": q.get("what", ""),
             "code": {"file": q["file"], "line": q["line"]},
         })
 
     for j in jobs():
         entries.append({"id": f"job/{j['name']}", "kind": "job", "module": module_of(j["name"]),
-                        "coord": j["name"], "role": "async", "what": "",
+                        "coord": j["name"], "role": "async", "what": j.get("what", ""),
                         "code": {"file": j["src"], "line": j.get("line")}})
 
     for f in flows():

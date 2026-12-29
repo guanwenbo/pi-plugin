@@ -92,7 +92,7 @@ doc/system-map/
 |---|---|
 | 入口 | `*jsf-provider*.xml`（全仓 glob，不写死路径）的 `<jsf:provider>` 接口方法（jsf / jsf-man）；controller 的 `@*Mapping`；`JmqConsumerRegister` 的 `consumer.subscribe`；`liteflow/*.el.xml` 的 `<chain>`；`easyjob.properties` 的 `jdd.easyjob.desc.*`；下游 `jsf-consumer.xml`（只做边） |
 | impl 解析 | `<bean id class>` → 没有则按 `ref` 首字母大写当类名，在 `.provider.` 包里找（大多数是 `@Service` 自动注册） |
-| 链路 | 从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 实现类 → `extends` 父类 逐级兜底；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils；包级私有方法也能识别 |
+| 链路 | **JSF / HTTP / MQ / job 都能跟**（MQ 取 listener 方法、job 优先 `execute`）；从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 实现类 → `extends` 父类 逐级兜底；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils；包级私有方法也能识别 |
 | 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`（`DuccConstants.*` **+ `@LafValue`/`@Value` 配置字段被 getter 读到**）、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
 | 不写入 | 字段/SQL 细节、DTO 转换、日志、monitor、getter |
 

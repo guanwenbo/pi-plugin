@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T13:29:48.868Z",
+  "generatedAt": "2026-12-29T13:37:25.077Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -73,11 +73,11 @@
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     },
     "local.guanwenbo.system-map": {
-      "version": "0.4.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.4.0.piplug",
-      "sha256": "2ee52d5c6c1b841da4e7a8dae02f8a038791a91dc10e49ecc569aec9f8367553",
-      "size": 106617,
-      "notes": "0.4.0：支持 DongBoot 注解式入口（@BootService/@JmqListener/@DongJob/@BootReference）；@LafValue 开关、extends/包级私有方法；controller 先剥注释（行号不漂）；verify 独立枚举同步注解"
+      "version": "0.4.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.4.1.piplug",
+      "sha256": "f9582c31de6ffc1e77acda6a1dc1b7debcadb8e704059b59b481ac6ab18576b0",
+      "size": 110362,
+      "notes": "0.4.1：MQ/job 入口也进调用链；@BootReference 与外部类型返回值记为下游 rpc；mapper XML 递归 + @TableName(javadoc)；controller 职责与 @ApiOperation 顺序无关（错位修复）；MQ/job 用类注释填 what"
     }
   }
 }
