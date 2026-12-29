@@ -10,6 +10,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `skills/system-map.md` | 技能正文：硬规则、七类入口口径、链路扫描口径、模块归类、踩过的坑、校验与刷新 |
+| `scripts/smlib.py` | 公共库：自动发现 `*/src/main/java` 源码根、读取 `doc/system-map/modules.json`、`auto_module` 兜底 —— 脚本里**不写死任何仓库** |
 | `scripts/scan.py` | 扫入口：JSF provider（全仓 `*jsf-provider*.xml`）、`@*Mapping`、`JmqConsumerRegister`、liteflow chain、easyjob、下游 consumer → `index.json` |
 | `scripts/chain.py` | 从每个入口 BFS 调用链（≤8 层），解析「字段类型 → 接口 → 实现类」，收集表 / JimDB key / Ducc 开关 / RPC / MQ / 锁 / 事务 → `chains.json` |
 | `scripts/condense.py` | 按「写入地图 / 不写入」规则把链路压成 `index.json` 的 `digest`（flow ≤10 步、表、缓存 key、开关、下游、MQ、风险点） |
@@ -62,5 +63,5 @@ agent 按 `skills/system-map.md` 的流程：
 
 - 链路是**静态正则分析**：动态分发、反射、注解路由可能漏；超深度（>8 层）标 `truncated`。
 - MQ / flow / job 入口没有方法体可跟，只登记不生成 digest。
-- 模块归类是 `scan.py` 的 `MODULE_RULES` 词根聚类，除人工复核过的模块外都标「待人工复核」。
+- 模块归类来自仓库的 `doc/system-map/modules.json`（`modules:[{id,cn,group,match}]`，按序正则匹配），没有就退化成类名去后缀小写；换仓库时必须写这份配置。
 - 只做了 Java/JSF 一套 adapter；前端路由、Python 路由、GraphQL、MCP 工具需要在 `scan.py` 里加对应分支。

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deep chain scanner (pilot, read-only) for airp-fdc-marketing.
+"""Deep chain scanner (read-only).
 
 Given doc/system-map/index.json entries, walk the call chain:
   entry method -> service/impl -> domain -> dao / rpc / mq / ducc / cache
@@ -22,10 +22,10 @@ OUT = os.path.join(ROOT, "doc/system-map/chains.json")
 MAX_DEPTH = 8
 MAX_NODES = 200
 
-MODULES = ["fdc-marketing-api", "fdc-marketing-man-api", "fdc-marketing-application",
-           "fdc-marketing-domain", "fdc-marketing-web", "fdc-marketing-common", "fdc-marketing-bootstrap",
-           "fdc-marketing-rpc"]
-JAVA_ROOTS = [os.path.join(ROOT, m, "src/main/java") for m in MODULES]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smlib
+
+JAVA_ROOTS = smlib.java_roots(ROOT)
 
 def read(p):
     with open(p, encoding="utf-8", errors="ignore") as fh:
@@ -211,7 +211,8 @@ def resolve_type(type_str, owner_fqn):
 CALL_RE = re.compile(r"(?:(?P<recv>\w+(?:\.\w+)*)\s*\.\s*)?(?P<method>\w+)\s*\(")
 KEY_RE = re.compile(r"\b([A-Z][A-Z0-9_]{3,})\b")
 DUCC_RE = re.compile(r"DuccConstants\.([A-Z0-9_]+)")
-JIMDB_TYPES = ("JimDbUtil", "JimDbClient", "JimdbClient")
+JIMDB_TYPES = ("JimDbUtil", "JimdbUtil", "JimDbClient", "JimdbClient",
+               "RedisCacheUtils", "RedisUtil", "RedisClient", "RedisUtils")
 DAO_SUFFIX = ("DAO", "Dao", "Mapper", "Repository")
 RPC_SUFFIX = ("Rpc", "RPC", "Client", "Service")   # refined by package
 MQ_TYPES = ("JmqProducer", "MessageProducer", "JmqTemplate")
@@ -263,10 +264,13 @@ def walk(entry_fqn, entry_method, seed_cls=None):
             signals["async"].add(fqn.split(".")[-1] + "#" + meth)
         for d in DUCC_RE.findall(body):
             signals["ducc"].add(d)
-        for k in re.findall(r"JimdbConstants\.([A-Z0-9_]+)", body):
+        for k in re.findall(r"(?:Jimdb|Cache|Redis|Jimq)\w*Constants\.([A-Z0-9_]+)", body):
             signals["jimdb_key"].add(k)
-        for k in re.findall(r"JimqConstants\.([A-Z0-9_]+)", body):
+        for k in re.findall(r"(?:JimdbCacheKey|RedisKey|CacheKey)\w*\.([A-Z0-9_]+)", body):
             signals["jimdb_key"].add(k)
+        # 流程引擎入口（liteflow/矩阵等）：startFlow(Const.flowName.X) / flowName.X
+        for k in re.findall(r"(?:flowName|FlowName|flowCode|FLOW_NAME)\.([A-Za-z0-9_]+)", body):
+            signals["flow_ref"].add(k)
         for fname, pkey in info["field_keys"].items():
             if re.search(r"\b" + re.escape(fname) + r"\b", body) and "topic" in pkey.lower():
                 signals["mq_topic"].add(pkey)

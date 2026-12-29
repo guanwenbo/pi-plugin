@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T12:51:35.644Z",
+  "generatedAt": "2026-12-29T13:14:20.370Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -73,11 +73,11 @@
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     },
     "local.guanwenbo.system-map": {
-      "version": "0.2.3",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.2.3.piplug",
-      "sha256": "a5522b79d1e7de0182d6b76de2f6c7887612d219e5d883a3713c68a7a58d4c89",
-      "size": 90669,
-      "notes": "0.2.3：补自更新 updater.js（拉 latest.json，sha256 校验，自动/手动更新）+ 命令「检查更新 / 更新插件」。之前没带 updater 所以本地装的不自动更新"
+      "version": "0.3.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.3.0.piplug",
+      "sha256": "f503285c5daf0602bbb376b9a143134d215e8e450def575fcd1225b4639fb879",
+      "size": 97731,
+      "notes": "0.3.0：脚本去仓库写死——smlib 自动发现源码根；模块规则移入仓库 doc/system-map/modules.json（无则 auto_module）；补齐 jsf-provider/consumer 通配、ref 后缀兜底、flow 宽松匹配、MQ 属性类、Redis 缓存类型、flow_ref"
     }
   }
 }

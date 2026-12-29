@@ -56,6 +56,7 @@ def digest(chain):
         "ducc": sig.get("ducc", [])[:8],
         "rpc": sig.get("rpc", [])[:8],
         "mq": sig.get("mq_topic", [])[:6],
+        "flow_ref": sig.get("flow_ref", [])[:6],
         "risk": {"lock": len(sig.get("lock", [])), "tx": sig.get("tx", [])[:4]},
         "chain": {"nodes": len(chain["nodes"]), "max_depth": max((n["depth"] for n in chain["nodes"]), default=0),
                   "truncated": bool(chain.get("truncated"))},

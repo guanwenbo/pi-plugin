@@ -31,15 +31,22 @@ def run(script, *args):
         raise SystemExit(f"{script} failed")
     return r.stdout
 
-def module_rules():
-    """reuse MODULE_RULES from scan.py so module assignment never diverges"""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("scan_mod", os.path.join(HERE, "scan.py"))
-    src = open(os.path.join(HERE, "scan.py")).read()
-    i, j = src.index("MODULE_RULES = ["), src.index("def module_of")
-    ns = {}
-    exec(src[i:j], ns)
-    return ns["MODULE_RULES"]
+def module_assign(changed):
+    """返回 (shared_hit, hit_modules, unknown_hit)。模块来自 modules.json，匹配不到算 unknown（保守=全量）。"""
+    sys.path.insert(0, HERE)
+    import smlib
+    cfg = smlib.load_module_config(ROOT)
+    SHARED_RE = re.compile(r"(/common/|/bootstrap/resources/|"
+                           r"(Constants|Enum|Utils?|Helper)\.java$|\.properties$|\.el\.xml$|jsf-provider.*\.xml$|jsf-consumer.*\.xml$)")
+    shared = any(SHARED_RE.search(f) for f in changed)
+    mods, unknown = set(), False
+    for f in changed:
+        hit = smlib.module_of(f, cfg)
+        if hit:
+            mods.add(hit)
+        elif not SHARED_RE.search(f):
+            unknown = True
+    return shared, mods, unknown
 
 def main():
     if not os.path.exists(IDX):
@@ -69,21 +76,9 @@ def main():
     new["generated_at"] = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
     # 变更文件 → 受影响范围：共享代码/公共模块=全量；否则按模块
-    RULES = module_rules()
-    def module_of(text):
-        t = text.lower()
-        for mod, rx in RULES:
-            if re.search(rx, t):
-                return mod
-        return None
-    SHARED_RE = re.compile(r"(/common/|/bootstrap/resources/|"
-                           r"(Constants|Enum|Utils?|Helper)\.java$|\.properties$|\.el\.xml$|jsf-provider.*\.xml$)")
     changed_set = set(changed)
-    if not changed_set:
-        all_ids = {e["id"] for e in new["entries"]}
-    shared_hit = any(SHARED_RE.search(f) for f in changed_set)
-    hit_modules = {m for m in (module_of(f) for f in changed_set) if m}
-    print(f"shared files changed: {shared_hit}  modules touched: {sorted(hit_modules)}")
+    shared_hit, hit_modules, unknown_hit = module_assign(changed_set) if changed_set else (False, set(), False)
+    print(f"shared files changed: {shared_hit}  modules touched: {sorted(hit_modules)}  unmapped: {unknown_hit}")
 
     old_by_id = {e["id"]: e for e in old.get("entries", [])}
     CHAINABLE = ("jsf", "jsf-man", "http")
@@ -97,7 +92,7 @@ def main():
             continue
         if not d:
             affected.append(e["id"]); continue
-        if shared_hit or e["module"] in hit_modules or e["code"].get("file") in changed_set:
+        if shared_hit or unknown_hit or e["module"] in hit_modules or e["code"].get("file") in changed_set:
             affected.append(e["id"]); continue
         e["digest"] = d          # unchanged → keep old digest
     json.dump(new, open(IDX, "w"), ensure_ascii=False, indent=1)

@@ -27,10 +27,22 @@ description: 用户要给某个 Java/JSF（或前端、Python）仓库做「系�
 doc/system-map/
 ├── MAP.md            系统卡：定位 / 分层职责 / 入口统计 / 模块清单 / 用法 / 更新方式
 ├── modules/<模块>.md  按模块聚合的能力卡片（除人工复核过的，其余标「待人工复核」）
-├── index.json        入口清单 + digest（链路里程碑/表/缓存 key/开关/下游/MQ/风险点）
-├── {scan,chain,condense,render_module,verify}.py   5 个脚本，可重复运行
+├── modules.json      **仓库级配置**：模块归类规则 / 中文名 / 分组 / reviewed（第一次要写）
+├── index.json        入口清单 + digest（链路里程碑/表/缓存 key/开关/下游/MQ/flow_ref/风险点）
+├── smlib.py          公共库：自动发现源码根、读 modules.json、模块匹配
+├── {scan,chain,condense,render_module,verify,refresh}.py   脚本，可重复运行
 └── .gitignore        忽略 chains.json（中间产物，1MB+）
 ```
+
+### `modules.json`（换仓库必须写）
+
+```json
+{"modules":[{"id":"lottery","cn":"订单抽奖","group":"玩法域","match":"lottery|抽奖"}],
+ "reviewed":["lottery"]}
+```
+- `modules` 按顺序正则匹配（作用在 入口类名 + 路径 + 方法名 + topic 的小写串上），先匹配先赢；
+- 匹配不到 → 退化成 `auto_module`（类名去 Provider/Controller/Listener/Service 等后缀，小写）；
+- **不要写死某个仓库的模块规则进脚本**；脚本里没有任何仓库专有名词（`smlib.java_roots` 自动扫 `*/src/main/java`）。
 
 ## 硬规则（违反会返工）
 
@@ -81,14 +93,15 @@ doc/system-map/
 | 入口 | `*jsf-provider*.xml`（全仓 glob，不写死路径）的 `<jsf:provider>` 接口方法（jsf / jsf-man）；controller 的 `@*Mapping`；`JmqConsumerRegister` 的 `consumer.subscribe`；`liteflow/*.el.xml` 的 `<chain>`；`easyjob.properties` 的 `jdd.easyjob.desc.*`；下游 `jsf-consumer.xml`（只做边） |
 | impl 解析 | `<bean id class>` → 没有则按 `ref` 首字母大写当类名，在 `.provider.` 包里找（大多数是 `@Service` 自动注册） |
 | 链路 | 从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 找实现类；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils |
-| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`、`rpc`、`mq`、`risk`（锁数 / 事务） |
+| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
 | 不写入 | 字段/SQL 细节、DTO 转换、日志、monitor、getter |
 
 ## 模块归类
 
-- 规则是 `scan.py` 的 `MODULE_RULES`（有序正则，先匹配先赢），按**玩法 / 业务职能**聚合，不是按包名。
-- 分组四类：**玩法域**（对齐领域枚举）、**共享支撑**（多玩法复用）、**平台底座**（活动主流程/事件/配置）、**test-dev**（`/tool/test_*`、`/cache/read/test/*` 等测试接口，单列不进业务地图）。
-- 找不到归类的宁可单列或标 `uncategorized`，别把共享常量/工具/枚举塞进某个业务模块。
+- 规则在仓库的 `doc/system-map/modules.json`（不在脚本里）；按**玩法 / 业务职能**聚合，不是按包名。
+- 建议分组：**玩法域**（对齐领域枚举/业务对象）、**共享支撑**（多模块复用）、**平台底座**（主流程/事件/配置）、**test-dev**（测试/调试接口单列，不进业务地图）。
+- 系统有领域枚举（如 `ActivityTypeEnum`）就以它为准写 `match`；没有就先跑一遍看自动模块，再人工收拢写进 `modules.json`。
+- 找不到归类的宁可单列，别把共享常量/工具/枚举塞进某个业务模块。
 
 ## 陷阱（都踩过）
 
@@ -100,6 +113,8 @@ doc/system-map/
 - **调用正则的 `.` 必须强制**：`(?:\w+(?:\.\w+)*\s*\.\s*)?(\w+)\s*\(`，可选的点会把 `jimDbUtil.lock(` 切成 `jimDbUtil.loc` + `k`。
 - **目标是接口时**先 `implements` 找实现类，否则链路停在 depth 1。
 - **控制体积**：`chains.json` 1MB+ 不入库（`.gitignore`），`index.json` ~400KB 入库；把 class 短名而不是全限定名写进 digest 能省一半。
+- **脚本不许写死仓库**：源码根用 `smlib.java_roots(repo)` 自动扫 `*/src/main/java`；`jsf-provider` / `jsf-consumer` / `liteflow` 用全仓 glob；MQ 属性类不写死 `TransportProperties4`（扫所有 `*Propert*|*Config*|*Mq*` 的 `@Value`）；缓存工具类型包含 `JimDbUtil/JimdbUtil/RedisCacheUtils/...`，key 常量前缀含 `Jimdb*|Cache*|Redis*|Jimq*`。
+- **flowname 匹配要宽松**：`<chain\s+name\s*=\s*"…"`（原版漏了带空格写法）；provider 的 `ref` 在 `<bean>` 找不到时按 `+Impl / +Flow / +Service / +Api / +Manager` 依次兜底。
 
 ## 提交前必跑校验
 

@@ -62,8 +62,10 @@ xml_ifaces = set(re.findall(r'<jsf:provider\b[^>]*?interface="([^"]+)"', xml_tex
 xml_ifaces |= set(re.findall(r'<jsf:provider[^>]*?interface="([^"]+)"', xml_text, re.S))
 map_ifaces = fqn_set(entries, ("jsf", "jsf-man"))
 # resolve interface file by FQN
-src_roots = [os.path.join(ROOT, m, "src/main/java") for m in
-             ("fdc-marketing-api", "fdc-marketing-man-api")]
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smlib
+src_roots = smlib.java_roots(ROOT)
 def iface_file(fqn):
     rel = fqn.replace(".", "/") + ".java"
     for b in src_roots:
@@ -113,7 +115,7 @@ map_mq = sum(1 for e in entries if e["kind"] == "mq-consume")
 print(f"[B3] MQ subscribe {exp_mq}，地图 {map_mq}")
 
 # B4 flow / job
-exp_flow = sum(len(re.findall(r'<chain\s+name="', read(p))) for p in glob.glob(os.path.join(ROOT, "**/liteflow/*.el.xml"), recursive=True) if "/target/" not in p)
+exp_flow = sum(len(re.findall(r'<chain\s+name\s*=\s*"', read(p))) for p in glob.glob(os.path.join(ROOT, "**/liteflow/*.el.xml"), recursive=True) if "/target/" not in p)
 map_flow = sum(1 for e in entries if e["kind"] == "flow")
 exp_job = sum(len(re.findall(r"(?m)^jdd\.easyjob\.desc\.\w+\s*=", read(p))) for p in glob.glob(os.path.join(ROOT, "**/easyjob.properties"), recursive=True) if "/target/" not in p)
 map_job = sum(1 for e in entries if e["kind"] == "job")

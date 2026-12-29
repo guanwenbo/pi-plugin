@@ -8,12 +8,13 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
 BASE_BRANCH = "master"
 if "--branch" in sys.argv:
     BASE_BRANCH = sys.argv[sys.argv.index("--branch") + 1]
-MODULES = ["fdc-marketing-api", "fdc-marketing-man-api", "fdc-marketing-application",
-           "fdc-marketing-domain", "fdc-marketing-web", "fdc-marketing-common", "fdc-marketing-bootstrap"]
-SRC_BASES = []
-for m in MODULES:
-    SRC_BASES.append(os.path.join(ROOT, m, "src/main/java"))
-    SRC_BASES.append(os.path.join(ROOT, m, "src/main/resources"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smlib
+
+JAVA_ROOTS = smlib.java_roots(ROOT)
+RES_ROOTS = smlib.resource_roots(ROOT)
+SRC_BASES = JAVA_ROOTS + RES_ROOTS
+MODULE_CFG = smlib.load_module_config(ROOT)
 
 def rel(p):
     return os.path.relpath(p, ROOT) if p else ""
@@ -63,7 +64,7 @@ def doc_line(doc):
 def jsf_providers():
     out = []
     for xml in glob.glob(os.path.join(ROOT, "**", "*jsf-provider*.xml"), recursive=True):
-        if "/target/" in xml:
+        if "/target/" in xml or "/src/test/" in xml:
             continue
         text = re.sub(r"<!--.*?-->", "", read(xml), flags=re.S)
         beans = dict(re.findall(r'<bean\s+id="([^"]+)"\s+class="([^"]+)"', text))
@@ -75,13 +76,20 @@ def jsf_providers():
             ref = attrs.get("ref", "")
             impl = beans.get(ref, "")
             if not impl and ref:
-                for cand in SIMPLE.get(ref[0].upper() + ref[1:], []):
+                cap = ref[0].upper() + ref[1:]
+                hits = SIMPLE.get(cap, [])
+                for cand in hits:
                     if ".provider." in cand:
                         impl = cand
                         break
                 if not impl:
-                    hits = SIMPLE.get(ref[0].upper() + ref[1:], [])
-                    impl = hits[0] if hits else ""
+                    for suf in ("Impl", "Flow", "Service", "Api", "Manager", "Handler"):
+                        hits2 = SIMPLE.get(cap + suf, [])
+                        if hits2:
+                            impl = hits2[0]
+                            break
+                if not impl and hits:
+                    impl = hits[0]
             out.append({"interface": iface, "impl": impl, "xml": rel(xml), "alias": attrs.get("alias", "")})
     return out
 
@@ -201,10 +209,12 @@ def mq_consumers():
     text = re.sub(r"(?m)^\s*//.*$", "", text)
     subs = re.findall(r"consumer\.subscribe\(\s*\w+\.get(\w+)\(\)\s*,\s*(\w+)\s*\)", text)
     prop_text = ""
-    for f in FQN.values():
-        if f.endswith("TransportProperties4.java"):
-            prop_text = read(f)
-            break
+    for name, f in FQN.items():
+        base = name.split(".")[-1]
+        if any(k in base for k in ("Propert", "Config", "Mq")) and "/mq/" not in base:
+            t = read(f)
+            if "@Value" in t and "Topic" in t:
+                prop_text += t + "\n"
     field_key = {}
     for m in re.finditer(r'@Value\(\s*"\$\{([^}]+)\}"\s*\)\s*(?:@[^\n]*\n\s*)*private\s+String\s+(\w+)', prop_text, re.S):
         field_key[m.group(2)] = m.group(1)
@@ -241,60 +251,30 @@ def flows():
     for f in glob.glob(os.path.join(ROOT, "**", "liteflow", "*.el.xml"), recursive=True):
         if "/target/" in f:
             continue
-        for m in re.finditer(r'<chain\s+name="([^"]+)"', read(f)):
+        for m in re.finditer(r'<chain\s+name\s*=\s*"([^"]+)"', read(f)):
             out.append({"name": m.group(1), "src": rel(f)})
     return out
 
 def downstream():
     out = []
-    for f in glob.glob(os.path.join(ROOT, "**", "jsf-consumer*.xml"), recursive=True):
+    for f in glob.glob(os.path.join(ROOT, "**", "*jsf-consumer*.xml"), recursive=True):
         if "/target/" in f:
             continue
         text = re.sub(r"<!--.*?-->", "", read(f), flags=re.S)
         out += re.findall(r'<jsf:consumer\b[^>]*interface="([^"]+)"', text)
     return sorted(set(out))
 
-# ---------------- module clustering (pilot seed) ----------------
-MODULE_RULES = [
-    ("social-lottery",    r"sociallottery|social_lottery|社群抽奖"),
-    ("lottery",           r"lottery|抽奖"),
-    ("member-full-gift",  r"memberfullgift|member_full_gift|会员满赠"),
-    ("full-gift",         r"fullgift|full_gift|freevegetable|满赠|免费菜"),
-    ("free-sample",       r"freesample|free_sample|试吃"),
-    ("tier-coupon",       r"tiercoupon|tier_coupon|阶梯"),
-    ("payment-cross",     r"paymentpagecross|paymentcross|payment_cross|支付完成页|支付成功页"),
-    ("referral-reward",   r"referral|inviter|invitee|邀请"),
-    ("falling-redpacket", r"fallingredpacket|falling_redpacket|天降红包"),
-    ("meeting-gift",      r"meetinggift|meeting_gift|见面礼"),
-    ("icon-task",         r"icontask|icon_task|taskactivity|任务"),
-    ("precision",         r"precision|精准营销"),
-    ("order-reward",      r"orderreward|order_reward|订单有礼"),
-    ("msg-station",       r"msgstation|站内信"),
-    ("activity-core",     r"marketingactivity|rewardprovider|distributeprize|reward|发起活动|参加活动"),
-    ("member-point",      r"memberpoint|积分"),
-    ("cost",              r"costallocation|成本分摊"),
-    ("template",          r"template|模板|skuinfo|skuprovider"),
-    ("rule",              r"ruleinfo|\brule|\b规则"),
-    ("invite-activity",   r"inviteactivity|invite"),
-    ("social",            r"social"),
-    ("promotion-conflict",r"promotion|promo|促销"),
-    ("order-event",       r"order.*listener|ordercreate|ordercancel|orderfinish|orderpay|orderoutbound|"
-                          r"orderreview|orderforward|orderreview|aftersale|afs|order"),
-    ("platform-event",    r"xbp|syncactivity|operate.*cache|algorithm|mindful"),
-    ("coupon",            r"coupon|券"),
-    ("product-card",      r"productcard|producttemplate|searchrank|banner|hotrank|rank|商品|榜单|横幅"),
-    ("user-identity",     r"useridentity|userlabel|marketinglabel|label|身份|标签|user"),
-    ("tool",              r"qrcode|tool|工具"),
-    ("config",            r"cache|resource|config|platform|subtitle|rankconfig|common|msg|"
-                          r"activitybase|activitystatus|operate"),
-]
+# ---------------- module assignment ----------------
+# 归类来自 <repo>/doc/system-map/modules.json（modules: [{id,cn,group,match}]，按顺序正则匹配）。
+# 没有该文件 / 匹配不到时，退化成「类名去后缀小写」的自动模块 id，不猜业务含义。
 
 def module_of(*words):
-    blob = " ".join(w for w in words if w).lower()
-    for mod, rx in MODULE_RULES:
-        if re.search(rx, blob):
-            return mod
-    return "uncategorized"
+    blob = " ".join(w for w in words if w)
+    hit = smlib.module_of(blob, MODULE_CFG)
+    if hit:
+        return hit
+    first = str(words[0]).split(".")[-1] if words and words[0] else "misc"
+    return smlib.auto_module(first)
 
 def main():
     entries = []
