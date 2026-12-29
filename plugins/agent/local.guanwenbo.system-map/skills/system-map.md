@@ -1,0 +1,130 @@
+---
+name: system-map
+description: 用户要给某个 Java/JSF（或前端、Python）仓库做「系统能力地图 / 系统地图 / 让 agent 快速看懂这个系统 / 整理对外接口清单」时使用。产出 doc/system-map/ 下的 MAP.md、模块页、index.json，并自检通过。
+---
+
+# System Map · 系统能力地图
+
+给一个历史仓库生成一份**可提交、可重生成**的能力地图，让后续 agent 先看地图再读代码，
+不用每次重新理解整个系统。地图是**导航**，不是文档。
+
+## 何时使用
+
+- 用户说「给 X 系统做能力地图 / 系统地图」「agent 每次都要重新理解这个系统」「列一下对外有哪些 JSF/Color 接口」。
+- 要在陌生仓库里定位「某个能力在哪个类」。
+- 不适用：只查某个接口在哪（直接 grep 更快）；只想读代码问问题。
+
+## 产物（目标仓库内）
+
+```
+doc/system-map/
+├── MAP.md            系统卡：定位 / 分层职责 / 入口统计 / 模块清单 / 用法 / 更新方式
+├── modules/<模块>.md  按模块聚合的能力卡片（除人工复核过的，其余标「待人工复核」）
+├── index.json        入口清单 + digest（链路里程碑/表/缓存 key/开关/下游/MQ/风险点）
+├── {scan,chain,condense,render_module,verify}.py   5 个脚本，可重复运行
+└── .gitignore        忽略 chains.json（中间产物，1MB+）
+```
+
+## 硬规则（违反会返工）
+
+1. **基线一律 `origin/master`**：`git fetch origin master` 后用 `git worktree add` 快照读，绝不扫用户当前分支（可能是 `pre`/功能分支）。
+2. **目录用 `doc/system-map`**，不要用 `docs/`——很多仓库 `.gitignore` 忽略了 `/docs/`。先用 `git check-ignore -v doc/system-map/MAP.md` 验证。
+3. **只写导航**：入口坐标 + 一句话职责 + 链路里程碑 + 表/缓存 key/开关/下游/MQ + 风险点。不写业务规则、字段含义、SQL、算法。
+4. **不做会过期的派生表**：不要存「类 → 模块」映射（共享常量/工具/枚举本来就没归属，而且天天变）。
+5. 机器可枚举的（入口、坐标、链路、表、开关）全部由脚本产出；人只补「一句话职责」和「踩坑边界」。
+
+## 流程
+
+1. **拿脚本**：调工具 `plugin_local_guanwenbo_system_map_scripts`（`{action:"path"}`）拿到内置 `scripts/` 绝对路径；
+   仓库里已有 `doc/system-map/*.py` 时优先用仓库自带的那份。
+2. **建基线快照**：
+   ```bash
+   git -C <repo> fetch origin master
+   git -C <repo> worktree add <tmp> -b docs/system-map origin/master
+   ```
+   不要在主工作区切分支去改用户的东西。分支被别的 worktree 占用会报错，见「陷阱」。
+3. **复制脚本**到 `<tmp>/doc/system-map/`。
+4. **跑管线**（四个脚本依次，第一个参数都是仓库根目录）：
+   ```bash
+   python3 doc/system-map/scan.py <tmp>            # 七类入口 → index.json
+   python3 doc/system-map/chain.py <tmp>           # 调用链跟踪 → chains.json + signals
+   python3 doc/system-map/condense.py <tmp>        # 写入规则 → index.json 的 digest
+   python3 doc/system-map/render_module.py <tmp> ALL   # 28 个模块页
+   python3 doc/system-map/verify.py <tmp>          # 自检，必须全 0 差异
+   ```
+   **日常刷新不要全量**：直接 `python3 doc/system-map/refresh.py <repo>`（见「刷新」一节）。
+5. **补 MAP.md 的人工段**：系统定位一句话（读 README/pom 得出）、分层职责表（按仓库**真实**的 maven/包结构填，别套模板）。系统有领域枚举（如 `ActivityTypeEnum`）时把模块表对齐它。
+6. **抽查模块页**：把核实过的模块在 `render_module.py` 的 `REVIEWED` 里加上，并手写「已核实的边界」（踩坑）一节；没核实的保持「待人工复核」。
+7. **提交**：`docs(system-map): 新增系统能力地图（入口清单 + 调用链摘要 + N 个模块页）`，基线 sha 写进提交信息。
+
+## 扫描口径（脚本已实现，复核/改脚本时对照）
+
+| 项 | 口径 |
+|---|---|
+| 入口 | `*jsf-provider*.xml`（全仓 glob，不写死路径）的 `<jsf:provider>` 接口方法（jsf / jsf-man）；controller 的 `@*Mapping`；`JmqConsumerRegister` 的 `consumer.subscribe`；`liteflow/*.el.xml` 的 `<chain>`；`easyjob.properties` 的 `jdd.easyjob.desc.*`；下游 `jsf-consumer.xml`（只做边） |
+| impl 解析 | `<bean id class>` → 没有则按 `ref` 首字母大写当类名，在 `.provider.` 包里找（大多数是 `@Service` 自动注册） |
+| 链路 | 从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 找实现类；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils |
+| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`、`rpc`、`mq`、`risk`（锁数 / 事务） |
+| 不写入 | 字段/SQL 细节、DTO 转换、日志、monitor、getter |
+
+## 模块归类
+
+- 规则是 `scan.py` 的 `MODULE_RULES`（有序正则，先匹配先赢），按**玩法 / 业务职能**聚合，不是按包名。
+- 分组四类：**玩法域**（对齐领域枚举）、**共享支撑**（多玩法复用）、**平台底座**（活动主流程/事件/配置）、**test-dev**（`/tool/test_*`、`/cache/read/test/*` 等测试接口，单列不进业务地图）。
+- 找不到归类的宁可单列或标 `uncategorized`，别把共享常量/工具/枚举塞进某个业务模块。
+
+## 陷阱（都踩过）
+
+- **`/docs/` 被 gitignore**：先 `git check-ignore`，忽略就换 `doc/`。
+- **同一分支不能被两个 worktree checkout**：`git checkout docs/system-map` 报 `already used by worktree` → 先 `git worktree remove <旧路径>`（提交已 push 才删）。
+- **别扫用户当前分支**：本地可能是 `pre` 或功能分支，扫出来的地图就是错的。
+- **MQ listener 字段可能没有修饰符**（`public`/package-private），正则要留可选修饰符。
+- **impl 多数不在 `<bean>` 里**：不要只按 bean id 找，按类名兜底。
+- **调用正则的 `.` 必须强制**：`(?:\w+(?:\.\w+)*\s*\.\s*)?(\w+)\s*\(`，可选的点会把 `jimDbUtil.lock(` 切成 `jimDbUtil.loc` + `k`。
+- **目标是接口时**先 `implements` 找实现类，否则链路停在 depth 1。
+- **控制体积**：`chains.json` 1MB+ 不入库（`.gitignore`），`index.json` ~400KB 入库；把 class 短名而不是全限定名写进 digest 能省一半。
+
+## 提交前必跑校验
+
+```bash
+python3 doc/system-map/verify.py <repo>
+# [A] 坐标可点性（390 条 0 异常）
+# [B1..B4] 独立枚举覆盖差集（JSF/HTTP/MQ/flow/job 差 0）
+# [C2] digest 常量存在性（183 个 0 缺失）
+```
+**不全是 0 就别提交**：要么脚本 bug，要么地图过期。
+
+## 刷新（地图保鲜）——已记基线，默认增量
+
+`index.json` 顶层记着 `base_sha`（= 生成时 `origin/master` 的 commit）、`generated_at`、`counts`。
+所以下次只跑一条命令即可：
+
+```bash
+git -C <repo> fetch origin master
+python3 doc/system-map/refresh.py <repo>          # 默认对比 origin/master
+python3 doc/system-map/refresh.py <repo> --to <sha>   # 指定目标 commit
+python3 doc/system-map/refresh.py <repo> --full       # 强制全量重跑
+```
+
+`refresh.py` 的行为：
+1. 读 `index.json` 的 `base_sha`；与目标 sha 相同 → 打印 `up to date` 直接退出；
+2. `git diff --name-only <base_sha>..<target> -- '*/src/main/*'` 拿变更文件；
+3. 全量重跑 `scan.py`（入口枚举很便宜，保证不漏新增入口）；
+4. 判定受影响入口：**共享代码变（`/common/`、`/bootstrap/resources/`、`*Constants|*Enum|*Util|*.properties|*.el.xml|jsf-provider*.xml`）→ 全量；否则按变更文件所属模块 + 入口自身文件命中**；
+5. 未受影响的入口沿用旧 `digest`；受影响的调 `chain.py --ids-file` 只重跟这些入口 → `condense.py` → `render_module.py ALL`；
+6. 把 `base_sha` 更新到目标 sha，写 `generated_at`。
+
+实测（airp-fdc-marketing，7 个改动文件、2 个模块）：受影响 **13 / 411** 条入口，全流程 3.3s。
+（共享文件一改就是全量，这是对的——常量/工具改的是所有模块。）
+
+- 每周定时：`refresh.py` + 输出「过期清单」（新增入口未登记 / 坐标漂移 / `what` 为空）。
+- CI：`verify.py` 的 B 段差集非 0 = 有对外入口没登记 → 要求同 PR 更新地图。
+
+## 怎么用地图（交给人 / agent）
+
+```bash
+jq -r '.entries[]|select(.module=="lottery")|"\(.kind)\t\(.coord)\t\(.what)"' doc/system-map/index.json
+jq -r '.entries[]|select(.coord|test("Lottery"))|{coord,digest}' doc/system-map/index.json
+jq -r '.entries[]|select(.digest.data.tables // [] | index("fdc_contact_record"))|.id' doc/system-map/index.json   # 影响面反查
+```
+读法：`MAP.md` → `modules/<模块>.md` 卡片 → 只打开卡片「坐标」指的类。**不要整读 index.json**（400KB）。

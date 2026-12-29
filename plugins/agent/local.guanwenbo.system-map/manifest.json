@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "local.guanwenbo.system-map",
+  "name": "System Map 系统能力地图",
+  "version": "0.1.0",
+  "description": "给一个 Java/JSF（或多栈）仓库生成可提交的「系统能力地图」：入口清单 + 调用链摘要 + 按模块聚合的能力卡片，并带自检与增量刷新口径。技能 + 5 个零依赖 Python 脚本。",
+  "main": "main.js",
+  "author": "guanwenbo",
+  "license": "MIT",
+  "homepage": "https://github.com/guanwenbo/pi-plugin/tree/main/plugins/agent/local.guanwenbo.system-map",
+  "repository": "https://github.com/guanwenbo/pi-plugin",
+  "contributes": {
+    "skills": [
+      "skills/system-map.md"
+    ],
+    "agentTools": [
+      {
+        "name": "system_map_scripts",
+        "description": "Return the absolute directory of the bundled system-map pipeline scripts (scan.py / chain.py / condense.py / render_module.py / verify.py). Call this before running the pipeline so you use the real paths instead of guessing.",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "path"
+              ],
+              "description": "Fixed action name."
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      }
+    ]
+  },
+  "permissions": [
+    "agent.prompt.inject",
+    "agent.tool.register"
+  ],
+  "engines": {
+    "piDesktop": ">=0.15.9"
+  },
+  "activationEvents": [
+    "onStartup"
+  ],
+  "categories": [
+    "productivity"
+  ],
+  "i18n": {
+    "en": {
+      "name": "System Map",
+      "description": "Generate a committable system capability map for a Java/JSF (or multi-stack) repo: entry inventory, call-chain digests, per-module capability cards, self-check and refresh rules."
+    },
+    "zh-CN": {
+      "name": "系统能力地图",
+      "description": "给一个 Java/JSF（或多栈）仓库生成可提交的「系统能力地图」：入口清单 + 调用链摘要 + 按模块聚合的能力卡片，并带自检与增量刷新口径。"
+    }
+  }
+}

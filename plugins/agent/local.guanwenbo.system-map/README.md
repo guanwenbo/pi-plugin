@@ -1,0 +1,56 @@
+# System Map · 系统能力地图
+
+给一个「历史仓库」生成**能力地图**：入口清单 + 调用链摘要 + 按模块聚合的能力卡片。
+目的让后续 agent 先看地图再读代码，不用每次重新理解整个系统。
+
+地图是**导航**，不是文档：只回答「有哪些能力、对外入口是什么、下钻到哪个类」，规则/表结构/算法去看代码。
+
+## 内容
+
+| 文件 | 作用 |
+| --- | --- |
+| `skills/system-map.md` | 技能正文：硬规则、七类入口口径、链路扫描口径、模块归类、踩过的坑、校验与刷新 |
+| `scripts/scan.py` | 扫入口：JSF provider（全仓 `*jsf-provider*.xml`）、`@*Mapping`、`JmqConsumerRegister`、liteflow chain、easyjob、下游 consumer → `index.json` |
+| `scripts/chain.py` | 从每个入口 BFS 调用链（≤8 层），解析「字段类型 → 接口 → 实现类」，收集表 / JimDB key / Ducc 开关 / RPC / MQ / 锁 / 事务 → `chains.json` |
+| `scripts/condense.py` | 按「写入地图 / 不写入」规则把链路压成 `index.json` 的 `digest`（flow ≤10 步、表、缓存 key、开关、下游、MQ、风险点） |
+| `scripts/render_module.py` | 由 digest 渲染 `modules/*.md`（`<repo> ALL` 一次全出） |
+| `scripts/verify.py` | 自检：坐标可点性 / 独立枚举覆盖差集 / digest 常量存在性，必须全 0 |
+| `scripts/refresh.py` | 增量刷新：读 `index.json` 的 `base_sha` → `git diff` → 只重跟受影响的入口（共享代码变更才全量），更新 `base_sha` |
+| `main.js` | 只注册一个工具 `system_map_scripts`：返回上述脚本的绝对目录，避免 agent 猜路径 |
+
+## Agent 工具
+
+| 工具 | 输入 | 作用 |
+| --- | --- | --- |
+| `system_map_scripts` | `{ action: "path" }` | 返回内置 `scripts/` 目录、脚本清单、用法示例。**不读写文件、不联网** |
+
+## 装进 PI-Desktop
+
+```bash
+node scripts/check.mjs plugins/agent/local.guanwenbo.system-map
+node scripts/pack.mjs  plugins/agent/local.guanwenbo.system-map
+# 开发期也可以 Plugins 页 → Load development plugin → 指向本目录
+```
+
+## 用法（对话里）
+
+装好后直接说：「给 `<仓库路径>` 做一份系统能力地图」。
+agent 会按 `skills/system-map.md` 的流程：取脚本 → 以 `origin/master` 建快照 → 跑 5 个脚本 → 补 MAP.md 人工段 → 提交前跑 `verify.py`。
+
+之后每周/每次 master 前进，只需 `python3 doc/system-map/refresh.py <repo>`：它按 `index.json` 里记的 `base_sha` 做增量，只重扫改到的入口。
+
+单仓库已知产出示例见 `airp-fdc-marketing` 的 `doc/system-map/`（411 条入口、28 个模块页、332 条链路 digest）。
+
+## 权限与安全
+
+- `agent.prompt.inject`：注入技能正文。
+- `agent.tool.register`：注册 `system_map_scripts` 工具（只返回路径字符串）。
+- 插件本身**没有** `fs.*` / `net.*` 权限；扫描脚本以 Bash 方式在目标仓库里运行，只读源码，写入范围仅 `<repo>/doc/system-map/`。
+- `chains.json`（1MB+）是中间产物，已 `.gitignore`，入库只有 `index.json`（~400KB）与 Markdown。
+
+## 已知局限
+
+- 链路是**静态正则分析**：动态分发、反射、注解路由可能漏；超深度（>8 层）标 `truncated`。
+- MQ / flow / job 入口没有方法体可跟，只登记不生成 digest。
+- 模块归类是 `scan.py` 的 `MODULE_RULES` 词根聚类，除人工复核过的模块外都标「待人工复核」。
+- 只做了 Java/JSF 一套 adapter；前端路由、Python 路由、GraphQL、MCP 工具需要在 `scan.py` 里加对应分支。
