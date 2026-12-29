@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T13:14:20.370Z",
+  "generatedAt": "2026-12-29T13:29:48.868Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -73,11 +73,11 @@
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     },
     "local.guanwenbo.system-map": {
-      "version": "0.3.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.3.0.piplug",
-      "sha256": "f503285c5daf0602bbb376b9a143134d215e8e450def575fcd1225b4639fb879",
-      "size": 97731,
-      "notes": "0.3.0：脚本去仓库写死——smlib 自动发现源码根；模块规则移入仓库 doc/system-map/modules.json（无则 auto_module）；补齐 jsf-provider/consumer 通配、ref 后缀兜底、flow 宽松匹配、MQ 属性类、Redis 缓存类型、flow_ref"
+      "version": "0.4.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.4.0.piplug",
+      "sha256": "2ee52d5c6c1b841da4e7a8dae02f8a038791a91dc10e49ecc569aec9f8367553",
+      "size": 106617,
+      "notes": "0.4.0：支持 DongBoot 注解式入口（@BootService/@JmqListener/@DongJob/@BootReference）；@LafValue 开关、extends/包级私有方法；controller 先剥注释（行号不漂）；verify 独立枚举同步注解"
     }
   }
 }

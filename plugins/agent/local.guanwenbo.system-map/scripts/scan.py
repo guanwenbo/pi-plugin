@@ -33,6 +33,76 @@ for base in SRC_BASES:
                 FQN.setdefault(fqn, p)
                 SIMPLE.setdefault(fqn.split(".")[-1], []).append(fqn)
 
+
+def strip_java_comments(text):
+    """去掉注释但保留换行数，行号不漂移"""
+    def _blk(m):
+        return "\n" * m.group(0).count("\n")
+    text = re.sub(r"/\*.*?\*/", _blk, text, flags=re.S)
+    return re.sub(r"(?m)//[^\n]*$", "", text)
+
+def imports_of(text):
+    return re.findall(r"(?m)^\s*import\s+(?:static\s+)?([\w\.]+)\s*;", text)
+
+def resolve_simple(name, imports, pkg=""):
+    """simple class name -> FQN via imports; fall back to SIMPLE index"""
+    for imp in imports:
+        if imp.split(".")[-1] == name:
+            return imp
+    hits = [h for h in SIMPLE.get(name, []) if h.startswith(pkg + ".")] or SIMPLE.get(name, [])
+    return hits[0] if hits else ""
+
+def interfaces_of(fqn):
+    """class FQN -> ['...Service', ...] from its `implements` clause (resolved)"""
+    p = FQN.get(fqn)
+    if not p:
+        return []
+    text = strip_java_comments(read(p))
+    m = re.search(r"\bclass\s+\w+[^{]*?\bimplements\s+([\w\.,\s<>]+?)\s*(?:extends\b|\{)", text, re.S)
+    if not m:
+        return []
+    imports = imports_of(text)
+    pkg = ".".join(fqn.split(".")[:-1])
+    out = []
+    for part in m.group(1).split(","):
+        name = part.split("<")[0].strip().split(".")[-1]
+        if name:
+            out.append(resolve_simple(name, imports, pkg))
+    return [x for x in out if x]
+
+def annotation_providers():
+    """DongBoot/JSF 注解式 provider：@BootService({bindingType=jsf}) / @JSFProvider"""
+    out = []
+    for fqn, p in FQN.items():
+        text = strip_java_comments(read(p))
+        if not re.search(r"@(?:BootService|JSFProvider|JsfProvider)\b", text):
+            continue
+        if re.search(r'@BootService\b[^)]*bindingType\s*=\s*"(?!jsf)', text, re.S):
+            continue  # 非 jsf 绑定（http/其他）
+        if not re.search(r"\bclass\b", text):
+            continue
+        for iface in interfaces_of(fqn):
+            out.append({"interface": iface, "impl": fqn, "xml": "(annotation) " + rel(p), "alias": ""})
+    return out
+
+def annotation_consumers():
+    """@BootReference 字段 -> 下游接口 FQN（等价于 jsf-consumer.xml）"""
+    out = set()
+    for fqn, p in FQN.items():
+        text = strip_java_comments(read(p))
+        if "@BootReference" not in text:
+            continue
+        imports = imports_of(text)
+        pkg = ".".join(fqn.split(".")[:-1])
+        for m in re.finditer(r"@BootReference\b.*?;", text, re.S):
+            chunk = m.group(0)
+            fm = re.search(r"(?:private|protected|public)\s+([A-Z]\w+)(?:<[^>]*>)?\s+(\w+)\s*;", chunk)
+            if fm:
+                iface = resolve_simple(fm.group(1), imports, pkg)
+                if iface:
+                    out.add(iface)
+    return sorted(out)
+
 def lookup_suffix(suffix):
     for f in FQN.values():
         if f.endswith("/" + suffix):
@@ -62,7 +132,8 @@ def doc_line(doc):
 
 # ---------------- 1. JSF providers ----------------
 def jsf_providers():
-    out = []
+    out = list(annotation_providers())
+    seen = {(p["interface"], p["impl"]) for p in out}
     for xml in glob.glob(os.path.join(ROOT, "**", "*jsf-provider*.xml"), recursive=True):
         if "/target/" in xml or "/src/test/" in xml:
             continue
@@ -90,7 +161,9 @@ def jsf_providers():
                             break
                 if not impl and hits:
                     impl = hits[0]
-            out.append({"interface": iface, "impl": impl, "xml": rel(xml), "alias": attrs.get("alias", "")})
+            if (iface, impl) not in seen:
+                seen.add((iface, impl))
+                out.append({"interface": iface, "impl": impl, "xml": rel(xml), "alias": attrs.get("alias", "")})
     return out
 
 def interface_methods(fqn):
@@ -151,7 +224,8 @@ def controllers():
         for p in glob.glob(os.path.join(base, "**", "*.java"), recursive=True):
             if "/controller/" not in p.replace(os.sep, "/"):
                 continue
-            text = read(p)
+            raw = read(p)
+            text = strip_java_comments(raw)
             if "@RestController" not in text and "@Controller" not in text:
                 continue
             lines = text.splitlines()
@@ -201,10 +275,37 @@ def controllers():
     return out
 
 # ---------------- 3. MQ consumers ----------------
+def annotation_mq():
+    out = []
+    for fqn, p in FQN.items():
+        text = strip_java_comments(read(p))
+        if "@JmqListener" not in text:
+            continue
+        lines = text.splitlines()
+        for i, l in enumerate(lines):
+            if "@JmqListener" not in l:
+                continue
+            block = l
+            j = i
+            while ")" not in block and j + 1 < len(lines):
+                j += 1
+                block += " " + lines[j].strip()
+            topics = re.findall(r'\$\{([^}:]+)(?::[^}]*)?\}', block) or re.findall(r'topics?\s*=\s*"([^"]+)"', block)
+            method_line = None
+            for k in range(j, min(j + 4, len(lines))):
+                mm = re.search(r"public\s+[\w<>\[\],\.\s]+\s+(\w+)\s*\(", lines[k])
+                if mm:
+                    method_line = k + 1
+                    break
+            out.append({"topic_key": topics[0] if topics else "(unknown)", "cls": fqn.split(".")[-1],
+                        "var": "", "file": rel(p), "line": method_line})
+    return out
+
 def mq_consumers():
+    out = list(annotation_mq())
     reg = lookup_suffix("JmqConsumerRegister.java")
     if not reg:
-        return []
+        return _uniq_mq(out)
     text = re.sub(r"/\*.*?\*/", "", read(reg), flags=re.S)
     text = re.sub(r"(?m)^\s*//.*$", "", text)
     subs = re.findall(r"consumer\.subscribe\(\s*\w+\.get(\w+)\(\)\s*,\s*(\w+)\s*\)", text)
@@ -232,19 +333,45 @@ def mq_consumers():
                     line = i
                     break
         out.append({"topic_key": key, "var": var, "cls": cls or var, "file": rel(lf), "line": line})
-    return out
+    return _uniq_mq(out)
+
+def _uniq_mq(out):
+    seen, uniq = set(), []
+    for q in out:
+        k = (q["cls"], q["topic_key"])
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq.append(q)
+    return uniq
 
 # ---------------- 4. jobs / flows / downstream ----------------
-def jobs():
+def annotation_jobs():
     out = []
+    for fqn, p in FQN.items():
+        text = strip_java_comments(read(p))
+        if "@DongJob" not in text:
+            continue
+        line = next((i + 1 for i, l in enumerate(read(p).splitlines()) if "@DongJob" in l), None)
+        out.append({"name": fqn.split(".")[-1], "src": rel(p), "line": line})
+    return out
+
+def jobs():
+    out = list(annotation_jobs())
     for f in glob.glob(os.path.join(ROOT, "**", "easyjob.properties"), recursive=True):
         if "/target/" in f:
             continue
         for line in read(f).splitlines():
             m = re.match(r"jdd\.easyjob\.desc\.(\w+)\s*=", line.strip())
             if m:
-                out.append({"name": m.group(1), "src": rel(f)})
-    return out
+                out.append({"name": m.group(1), "src": rel(f), "line": None})
+    seen, uniq = set(), []
+    for j in out:
+        if j["name"] in seen:
+            continue
+        seen.add(j["name"])
+        uniq.append(j)
+    return uniq
 
 def flows():
     out = []
@@ -262,6 +389,7 @@ def downstream():
             continue
         text = re.sub(r"<!--.*?-->", "", read(f), flags=re.S)
         out += re.findall(r'<jsf:consumer\b[^>]*interface="([^"]+)"', text)
+    out += annotation_consumers()
     return sorted(set(out))
 
 # ---------------- module assignment ----------------
@@ -311,7 +439,7 @@ def main():
 
     for q in mq_consumers():
         entries.append({
-            "id": f"mq/{q['cls']}", "kind": "mq-consume",
+            "id": f"mq/{q['cls']}" + ("" if q['cls'] != q.get('var') else ""), "kind": "mq-consume",
             "module": module_of(q["cls"], q["topic_key"]),
             "coord": q["topic_key"], "role": "async", "what": "",
             "code": {"file": q["file"], "line": q["line"]},
@@ -320,7 +448,7 @@ def main():
     for j in jobs():
         entries.append({"id": f"job/{j['name']}", "kind": "job", "module": module_of(j["name"]),
                         "coord": j["name"], "role": "async", "what": "",
-                        "code": {"file": j["src"], "line": None}})
+                        "code": {"file": j["src"], "line": j.get("line")}})
 
     for f in flows():
         entries.append({"id": f"flow/{f['name']}", "kind": "flow", "module": module_of(f["name"]),

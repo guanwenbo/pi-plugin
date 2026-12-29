@@ -77,6 +77,28 @@ def iface_methods(p):
     t = read(p)
     body = t[t.index("{", t.index("interface")) if "interface" in t else 0:]
     return set(re.findall(r"(?m)^\s+(?:[\w<>\[\],\.\s\?]+?)\s+(\w+)\s*\([^;]*\)\s*;", body))
+def annotation_ifaces():
+    out = set()
+    for p in glob.glob(os.path.join(ROOT, "**", "*.java"), recursive=True):
+        if "/target/" in p or "/src/test/" in p:
+            continue
+        t = read(p)
+        if "@BootService" not in t and "@JSFProvider" not in t and "@JsfProvider" not in t:
+            continue
+        t = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
+        t = re.sub(r"(?m)//.*$", "", t)
+        im = re.search(r"\bclass\s+\w+[^{]*?\bimplements\s+([\w\.,\s<>]+?)\s*(?:extends\b|\{)", t, re.S)
+        if not im:
+            continue
+        imps = dict((x.split(".")[-1], x) for x in re.findall(r"(?m)^\s*import\s+([\w\.]+);", t))
+        for part in im.group(1).split(","):
+            name = part.split("<")[0].strip().split(".")[-1]
+            if name:
+                out.add(imps.get(name, name))
+    return out
+
+xml_ifaces |= annotation_ifaces()
+
 exp_methods = set()
 for fqn in xml_ifaces:
     p = iface_file(fqn)
@@ -96,6 +118,9 @@ ctrl_files = [p for p in glob.glob(os.path.join(ROOT, "**/controller/**/*.java")
 exp_http = 0
 for p in ctrl_files:
     t = read(p)
+    raw_t = t
+    t = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
+    t = re.sub(r"(?m)//[^\n]*$", "", t)
     if "@RestController" not in t and "@Controller" not in t:
         continue
     exp_http += len(re.findall(r"@(PostMapping|GetMapping|PutMapping|DeleteMapping)\s*\(", t))
@@ -111,6 +136,12 @@ for p in glob.glob(os.path.join(ROOT, "**", "JmqConsumerRegister.java"), recursi
         mq_text += re.sub(r"/\*.*?\*/", "", read(p), flags=re.S)
 mq_text = re.sub(r"(?m)^\s*//.*$", "", mq_text)
 exp_mq = len(re.findall(r"consumer\.subscribe\(", mq_text))
+for p in glob.glob(os.path.join(ROOT, "**", "*.java"), recursive=True):
+    if "/target/" in p or "/src/test/" in p:
+        continue
+    t = read(p)
+    if "@JmqListener" in t:
+        exp_mq += len(re.findall(r"@JmqListener\b", re.sub(r"/\*.*?\*/", "", t, flags=re.S)))
 map_mq = sum(1 for e in entries if e["kind"] == "mq-consume")
 print(f"[B3] MQ subscribe {exp_mq}，地图 {map_mq}")
 
@@ -118,6 +149,12 @@ print(f"[B3] MQ subscribe {exp_mq}，地图 {map_mq}")
 exp_flow = sum(len(re.findall(r'<chain\s+name\s*=\s*"', read(p))) for p in glob.glob(os.path.join(ROOT, "**/liteflow/*.el.xml"), recursive=True) if "/target/" not in p)
 map_flow = sum(1 for e in entries if e["kind"] == "flow")
 exp_job = sum(len(re.findall(r"(?m)^jdd\.easyjob\.desc\.\w+\s*=", read(p))) for p in glob.glob(os.path.join(ROOT, "**/easyjob.properties"), recursive=True) if "/target/" not in p)
+for p in glob.glob(os.path.join(ROOT, "**", "*.java"), recursive=True):
+    if "/target/" in p or "/src/test/" in p:
+        continue
+    t = read(p)
+    if "@DongJob" in t:
+        exp_job += len(re.findall(r"@DongJob\b", re.sub(r"/\*.*?\*/", "", t, flags=re.S)))
 map_job = sum(1 for e in entries if e["kind"] == "job")
 print(f"[B4] flow {exp_flow} vs {map_flow}；job {exp_job} vs {map_job}")
 

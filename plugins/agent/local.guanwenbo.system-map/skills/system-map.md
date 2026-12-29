@@ -92,8 +92,8 @@ doc/system-map/
 |---|---|
 | 入口 | `*jsf-provider*.xml`（全仓 glob，不写死路径）的 `<jsf:provider>` 接口方法（jsf / jsf-man）；controller 的 `@*Mapping`；`JmqConsumerRegister` 的 `consumer.subscribe`；`liteflow/*.el.xml` 的 `<chain>`；`easyjob.properties` 的 `jdd.easyjob.desc.*`；下游 `jsf-consumer.xml`（只做边） |
 | impl 解析 | `<bean id class>` → 没有则按 `ref` 首字母大写当类名，在 `.provider.` 包里找（大多数是 `@Service` 自动注册） |
-| 链路 | 从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 找实现类；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils |
-| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
+| 链路 | 从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 实现类 → `extends` 父类 逐级兜底；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils；包级私有方法也能识别 |
+| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`（`DuccConstants.*` **+ `@LafValue`/`@Value` 配置字段被 getter 读到**）、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
 | 不写入 | 字段/SQL 细节、DTO 转换、日志、monitor、getter |
 
 ## 模块归类
@@ -114,6 +114,8 @@ doc/system-map/
 - **目标是接口时**先 `implements` 找实现类，否则链路停在 depth 1。
 - **控制体积**：`chains.json` 1MB+ 不入库（`.gitignore`），`index.json` ~400KB 入库；把 class 短名而不是全限定名写进 digest 能省一半。
 - **脚本不许写死仓库**：源码根用 `smlib.java_roots(repo)` 自动扫 `*/src/main/java`；`jsf-provider` / `jsf-consumer` / `liteflow` 用全仓 glob；MQ 属性类不写死 `TransportProperties4`（扫所有 `*Propert*|*Config*|*Mq*` 的 `@Value`）；缓存工具类型包含 `JimDbUtil/JimdbUtil/RedisCacheUtils/...`，key 常量前缀含 `Jimdb*|Cache*|Redis*|Jimq*`。
+- **注释会影响行号**：剥注释必须保留换行（把 `/*...*/` 换成等量 `\n`），否则 `code.line` 全漂、`verify.py` 的 A 段会报错。
+- **XML-only 扫描会漏注解式仓库**：DongBoot 仓库入口是 `@BootService/@JmqListener/@DongJob/@BootReference`，只扫 XML 时会得到「0 对 0」的假通过（verify 全 0 但地图是空的）。所以 `verify.py` 的独立枚举手也必须同时算注解，两边一致才算过。
 - **flowname 匹配要宽松**：`<chain\s+name\s*=\s*"…"`（原版漏了带空格写法）；provider 的 `ref` 在 `<bean>` 找不到时按 `+Impl / +Flow / +Service / +Api / +Manager` 依次兜底。
 
 ## 提交前必跑校验

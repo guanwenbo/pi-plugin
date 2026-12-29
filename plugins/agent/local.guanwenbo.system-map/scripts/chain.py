@@ -90,6 +90,22 @@ def _build_table_maps():
 
 _build_table_maps()
 
+def super_class(fqn):
+    """class FQN -> its `extends` parent FQN（用于继承来的方法）"""
+    p = FQN.get(fqn)
+    if not p:
+        return None
+    text = re.sub(r"/\*.*?\*/", "", read(p), flags=re.S)
+    m = re.search(r"\bclass\s+\w+(?:<[^>]*>)?\s+extends\s+([\w\.]+)", text)
+    if not m:
+        return None
+    name = m.group(1).split(".")[-1]
+    for imp in re.findall(r"(?m)^\s*import\s+([\w\.]+)\s*;", text):
+        if imp.split(".")[-1] == name:
+            return imp
+    hits = SIMPLE.get(name, [])
+    return hits[0] if hits else None
+
 def resolve_impl(fqn):
     """if fqn is an interface (or abstract), return the impl class fqn"""
     name = fqn.split(".")[-1]
@@ -146,12 +162,13 @@ def parse_class(fqn):
     info["tx"] = "@Transactional" in "".join(lines[:cls_idx + 1])
 
     decl_re = re.compile(r"^\s*(?:(?:public|private|protected|static|final|synchronized|abstract|default)\s+)+(?:<[^>]+>\s+)?[\w<>\[\],\.\?]+(?:\s*<[^;\n]*?>)?\s+(\w+)\s*\(")
-    field_re = re.compile(r"^\s*(?:(?:private|protected|public|static|final)\s+)+[\w<>\[\],\.\?]+(?:\s*<[^;\n]*?>)?\s+(\w+)\s*;\s*(?://.*)?$")
+    pkg_decl_re = re.compile(r"^\s{1,8}(?:<[^>]+>\s+)?[A-Z][\w<>\[\],\.\?]*\s+(\w+)\s*\(")
+    field_re = re.compile(r"^\s*(?:(?:private|protected|public|static|final|volatile|transient)\s+)+[\w<>\[\],\.\?]+(?:\s*<[^;\n]*?>)?\s+(\w+)\s*(?:=[^;]*)?;\s*(?://.*)?$")
     for i in range(cls_idx + 1, len(lines)):
         raw = lines[i]
         if raw.lstrip().startswith(("//", "*", "/*")):
             continue
-        dm = decl_re.match(raw)
+        dm = decl_re.match(raw) or pkg_decl_re.match(raw)
         if dm:
             name = dm.group(1)
             if name in ("if", "for", "while", "switch", "catch", "try", "return", "new", "class"):
@@ -183,11 +200,25 @@ def parse_class(fqn):
                     typ = re.sub(r"\b" + kw + r"\b", "", typ).strip()
                 if typ and typ not in ("class", "interface", "return"):
                     info["fields"][name] = typ
-            pre = "".join(lines[max(0, i - 3):i])
+            pre = "".join(lines[max(0, i - 12):i])
             vm = re.search(r'@Value\(\s*"\$\{([^}]+)\}"\s*\)', pre)
             if vm:
                 info["field_keys"][name] = vm.group(1)
+            lm = re.search(r'@LafValue\(\s*"([^"]+)"\s*\)', pre)
+            if lm:
+                info["field_keys"][name] = lm.group(1)
+                info.setdefault("laf_fields", {})[name] = lm.group(1)
+            if vm:
+                info["field_keys"][name] = vm.group(1)
+                lm = re.search(r'@LafValue\(\s*"([^"]+)"\s*\)', pre)
+                if lm:
+                    info["field_keys"][name] = lm.group(1)
+                    info.setdefault("laf_fields", {})[name] = lm.group(1)
 
+    for mname, m in info["methods"].items():
+        for fname, key in (info.get("laf_fields") or {}).items():
+            if re.search(r"\b" + re.escape(fname) + r"\b", m["body"]):
+                info.setdefault("laf_getters", {})[mname] = key
     CLASS_CACHE[fqn] = info
     return info
 
@@ -272,7 +303,9 @@ def walk(entry_fqn, entry_method, seed_cls=None):
         for k in re.findall(r"(?:flowName|FlowName|flowCode|FLOW_NAME)\.([A-Za-z0-9_]+)", body):
             signals["flow_ref"].add(k)
         for fname, pkey in info["field_keys"].items():
-            if re.search(r"\b" + re.escape(fname) + r"\b", body) and "topic" in pkey.lower():
+            if not re.search(r"\b" + re.escape(fname) + r"\b", body):
+                continue
+            if "topic" in pkey.lower():
                 signals["mq_topic"].add(pkey)
         # key constants used on lines that also call jimdb / lock
         for line in body.splitlines():
@@ -326,6 +359,15 @@ def walk(entry_fqn, entry_method, seed_cls=None):
                     if impl:
                         target_fqn = impl
                         tinfo = parse_class(target_fqn)
+                if name not in tinfo["methods"]:
+                    sup = super_class(target_fqn)
+                    if sup:
+                        sinfo = parse_class(sup)
+                        if name in sinfo["methods"]:
+                            target_fqn, tinfo = sup, sinfo
+                g = (tinfo.get("laf_getters") or {}).get(name)
+                if g:
+                    signals["ducc"].add(g)
             if target_fqn and target_fqn in FQN and target_fqn not in ("java.util", ""):
                 if name in tinfo["methods"]:
                     edges.append([f"{fqn.split('.')[-1]}#{meth}", f"{target_fqn.split('.')[-1]}#{name}"])
