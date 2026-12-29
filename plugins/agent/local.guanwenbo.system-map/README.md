@@ -16,13 +16,15 @@
 | `scripts/render_module.py` | 由 digest 渲染 `modules/*.md`（`<repo> ALL` 一次全出） |
 | `scripts/verify.py` | 自检：坐标可点性 / 独立枚举覆盖差集 / digest 常量存在性，必须全 0 |
 | `scripts/refresh.py` | 增量刷新：读 `index.json` 的 `base_sha` → `git diff` → 只重跟受影响的入口（共享代码变更才全量），更新 `base_sha` |
-| `main.js` | 工具 `system_map_scripts`（返回脚本目录）+ 命令 `System Map：为当前仓库生成 / 刷新能力地图` |
+| `main.js` | 工具 `system_map_scripts` + 3 条命令（生成/刷新地图、检查更新、更新插件）+ 启动/每 6h 自更新循环 |
+| `updater.js` | 自更新模块（与 archify / subagent-board **同一份实现**，哈希一致）：拉仓库 `latest.json` → 校验 sha256/size → 解 store-only zip 覆盖自身；本地安装的插件宿主不给更新通道，必须自带 |
 
 ## Agent 工具
 
 | 工具 / 命令 | 输入 | 作用 |
 | --- | --- | --- |
 | `system_map_scripts`（工具） | `{ action: "path" }` | 返回内置 `scripts/` 目录、脚本清单、用法示例。**不读写文件、不联网** |
+| `System Map: 检查更新` / `System Map: 更新插件`（命令面板） | — | 手动触发自更新（启动时和每 6 小时也会自动查，有新版自动装，重启生效） |
 | `System Map：为当前仓库生成 / 刷新能力地图`（命令面板） | — | 看当前工作区有没有 `doc/system-map/index.json`：有 → 复制「刷新」指令；没有 → 复制「生成」指令；弹 toast 提示粘贴回车。（宿主不允许插件直接往对话里发消息，所以走剪贴板） |
 
 ## 装进 PI-Desktop
@@ -52,6 +54,7 @@ agent 按 `skills/system-map.md` 的流程：
 - `agent.prompt.inject`：注入技能正文。
 - `agent.tool.register`：注册 `system_map_scripts` 工具（只返回路径字符串）。
 - `clipboard.write` + `notify`：命令面板那条命令把整段指令写剪贴板并弹 toast。
+- `net.fetch`（`net.domains: raw.githubusercontent.com`）：自更新只访问仓库根 `latest.json` 与 `releases/*.piplug`。
 - 插件本身**没有** `fs.*` / `net.*` 权限；扫描脚本以 Bash 方式在目标仓库里运行，只读源码，写入范围仅 `<repo>/doc/system-map/`。
 - `chains.json`（1MB+）是中间产物，已 `.gitignore`，入库只有 `index.json`（~400KB）与 Markdown。
 

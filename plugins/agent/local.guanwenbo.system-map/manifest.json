@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.system-map",
   "name": "System Map 系统能力地图",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "给一个 Java/JSF（或多栈）仓库生成可提交的「系统能力地图」：入口清单 + 调用链摘要 + 按模块聚合的能力卡片，并带自检与增量刷新口径。技能 + 5 个零依赖 Python 脚本。",
   "main": "main.js",
   "author": "guanwenbo",
@@ -48,6 +48,24 @@
           "地图",
           "map"
         ]
+      },
+      {
+        "id": "local.guanwenbo.system-map.checkUpdate",
+        "title": "System Map: 检查更新",
+        "keywords": [
+          "system-map",
+          "update",
+          "更新"
+        ]
+      },
+      {
+        "id": "local.guanwenbo.system-map.applyUpdate",
+        "title": "System Map: 更新插件",
+        "keywords": [
+          "system-map",
+          "update",
+          "升级"
+        ]
       }
     ]
   },
@@ -55,7 +73,8 @@
     "agent.prompt.inject",
     "agent.tool.register",
     "clipboard.write",
-    "notify"
+    "notify",
+    "net.fetch"
   ],
   "engines": {
     "piDesktop": ">=0.15.9"
@@ -75,5 +94,10 @@
       "name": "系统能力地图",
       "description": "给一个 Java/JSF（或多栈）仓库生成可提交的「系统能力地图」：入口清单 + 调用链摘要 + 按模块聚合的能力卡片，并带自检与增量刷新口径。"
     }
+  },
+  "net": {
+    "domains": [
+      "raw.githubusercontent.com"
+    ]
   }
 }

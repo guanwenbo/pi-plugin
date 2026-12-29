@@ -28,6 +28,7 @@ const UPDATER_COPIES = [
   "plugins/diagram/local.guanwenbo.archify/updater.js",
   "plugins/diagram/local.guanwenbo.excalidraw-studio/updater.js",
   "plugins/agent/local.guanwenbo.subagent-board/updater.js",
+  "plugins/agent/local.guanwenbo.system-map/updater.js",
 ];
 
 function sha256(buffer) {
