@@ -34,12 +34,17 @@ for base in SRC_BASES:
                 SIMPLE.setdefault(fqn.split(".")[-1], []).append(fqn)
 
 
+_LEX = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|//[^\n]*', re.S)
+
 def strip_java_comments(text):
-    """去掉注释但保留换行数，行号不漂移"""
-    def _blk(m):
-        return "\n" * m.group(0).count("\n")
-    text = re.sub(r"/\*.*?\*/", _blk, text, flags=re.S)
-    return re.sub(r"(?m)//[^\n]*$", "", text)
+    """去掉 Java 注释但保留换行数（行号不漂）；字符串/字符字面量原样保留，避免 "/**" 吃掉代码。"""
+    def rep(m):
+        g = m.group(0)
+        if g[0] in "\"'":
+            return g
+        return "\n" * g.count("\n")
+    return _LEX.sub(rep, text)
+
 
 def imports_of(text):
     return re.findall(r"(?m)^\s*import\s+(?:static\s+)?([\w\.]+)\s*;", text)
@@ -77,8 +82,11 @@ def annotation_providers():
         text = strip_java_comments(read(p))
         if not re.search(r"@(?:BootService|JSFProvider|JsfProvider)\b", text):
             continue
-        if re.search(r'@BootService\b[^)]*bindingType\s*=\s*"(?!jsf)', text, re.S):
-            continue  # 非 jsf 绑定（http/其他）
+        if "@BootService" in text:
+            seg = text[text.index("@BootService"):]
+            seg = seg[:seg.find("class ") if "class " in seg else 2000]
+            if "bindingType" in seg and '"jsf"' not in seg:
+                continue  # 只有非 jsf 绑定
         if not re.search(r"\bclass\b", text):
             continue
         for iface in interfaces_of(fqn):
@@ -182,7 +190,7 @@ def interface_methods(fqn):
         if re.search(r"\b(interface|class)\b", l) and "import" not in l:
             start = i + 1
             break
-    res, doc, open_ = [], "", False
+    res, doc, open_, pending = [], "", False, ""
     for l in lines[start:]:
         s = l.strip()
         if s.startswith("/**"):
@@ -196,10 +204,16 @@ def interface_methods(fqn):
             continue
         if s.startswith("*") or s.startswith("//") or s.startswith("@"):
             continue
-        m = re.match(r"^[A-Za-z][\w<>\[\],\.\s\?]*?\s+(\w+)\s*\(([^;]*)\)\s*;", s)
+        if not s:
+            continue
+        pending += " " + s
+        m = re.match(r"^[A-Za-z][\w<>\[\],\.\s\?]*?\s+(\w+)\s*\(([^;{]*)\)\s*;", pending.strip())
         if m and m.group(1) not in ("package", "import", "return", "new"):
             res.append({"name": m.group(1), "doc": doc_line(doc)})
             doc = ""
+            pending = ""
+        elif ";" in pending:
+            pending = ""
     return res
 
 def impl_line(fqn, method):
@@ -294,7 +308,8 @@ def controllers():
 def annotation_mq():
     out = []
     for fqn, p in FQN.items():
-        text = strip_java_comments(read(p))
+        raw = read(p)
+        text = strip_java_comments(raw)
         if "@JmqListener" not in text:
             continue
         lines = text.splitlines()
@@ -306,16 +321,27 @@ def annotation_mq():
             while ")" not in block and j + 1 < len(lines):
                 j += 1
                 block += " " + lines[j].strip()
-            topics = re.findall(r'\$\{([^}:]+)(?::[^}]*)?\}', block) or re.findall(r'topics?\s*=\s*"([^"]+)"', block)
+            topics = re.findall(r'\$\{([^}:]+)(?::[^}]*)?\}', block)
+            if not topics:
+                m = re.search(r"topics?\s*=\s*\{([^}]*)\}", block)
+                if m:
+                    topics = re.findall(r'"([^"]+)"', m.group(1))
+            if not topics:
+                m = re.search(r'topics?\s*=\s*"([^"]+)"', block)
+                if m:
+                    topics = [m.group(1)]
             method_line = None
             for k in range(j, min(j + 4, len(lines))):
                 mm = re.search(r"public\s+[\w<>\[\],\.\s]+\s+(\w+)\s*\(", lines[k])
                 if mm:
                     method_line = k + 1
                     break
-            out.append({"topic_key": topics[0] if topics else "(unknown)", "cls": fqn.split(".")[-1],
-                        "var": "", "file": rel(p), "line": method_line, "what": class_doc(text)})
+            doc = class_doc(raw)
+            for t in (topics or ["(unknown)"]):
+                out.append({"topic_key": t, "cls": fqn.split(".")[-1], "var": "",
+                            "file": rel(p), "line": method_line, "what": doc})
     return out
+
 
 def mq_consumers():
     out = list(annotation_mq())
@@ -336,7 +362,7 @@ def mq_consumers():
     for m in re.finditer(r'@Value\(\s*"\$\{([^}]+)\}"\s*\)\s*(?:@[^\n]*\n\s*)*private\s+String\s+(\w+)', prop_text, re.S):
         field_key[m.group(2)] = m.group(1)
     var_cls = dict((var, cls) for cls, var in re.findall(r"(?:(?:private|public|protected)\s+)?(\w+)\s+(\w+)\s*;", text))
-    out = []
+    reg_out = []
     for getter, var in subs:
         field = getter[0].lower() + getter[1:]
         key = field_key.get(field, field)
@@ -348,9 +374,9 @@ def mq_consumers():
                 if "onMessage" in l and "public" in l:
                     line = i
                     break
-        out.append({"topic_key": key, "var": var, "cls": cls or var, "file": rel(lf), "line": line,
-                    "what": class_doc(read(lf)) if lf else ""})
-    return _uniq_mq(out)
+        reg_out.append({"topic_key": key, "var": var, "cls": cls or var, "file": rel(lf), "line": line,
+                        "what": class_doc(read(lf)) if lf else ""})
+    return _uniq_mq(out + reg_out)
 
 def _uniq_mq(out):
     seen, uniq = set(), []
@@ -478,6 +504,13 @@ def main():
     for e in entries:
         if e["id"] in dup:
             e["id"] = e["id"] + "@" + re.sub(r"[^A-Za-z0-9]+", "-", e["coord"]).strip("-")
+    seen_ids = {}
+    for e in entries:
+        if e["id"] in seen_ids:
+            seen_ids[e["id"]] += 1
+            e["id"] = f'{e["id"]}#{seen_ids[e["id"]]}'
+        else:
+            seen_ids[e["id"]] = 1
 
     out_dir = os.path.join(ROOT, "doc/system-map")
     os.makedirs(out_dir, exist_ok=True)

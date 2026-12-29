@@ -211,12 +211,6 @@ def parse_class(fqn):
             if lm:
                 info["field_keys"][name] = lm.group(1)
                 info.setdefault("laf_fields", {})[name] = lm.group(1)
-            if vm:
-                info["field_keys"][name] = vm.group(1)
-                lm = re.search(r'@LafValue\(\s*"([^"]+)"\s*\)', pre)
-                if lm:
-                    info["field_keys"][name] = lm.group(1)
-                    info.setdefault("laf_fields", {})[name] = lm.group(1)
 
     # @BootReference 字段（DongBoot 注解式下游引用）
     for m in re.finditer(r"@BootReference\b.*?;", text, re.S):
@@ -282,6 +276,7 @@ def walk(entry_fqn, entry_method, seed_cls=None):
     queue = deque([(entry_fqn, entry_method, 0)])
     seen = set()
     truncated = False
+    hit_cap = False
     while queue and len(nodes) < MAX_NODES:
         fqn, meth, depth = queue.popleft()
         if (fqn, meth) in seen or depth > MAX_DEPTH:
@@ -413,8 +408,11 @@ def walk(entry_fqn, entry_method, seed_cls=None):
             elif recv and recv.split(".")[0][:1].isupper():
                 pass
     files = sorted({os.path.relpath(FQN[n["cls"]], ROOT) for n in nodes if n["cls"] in FQN})
+    if queue and len(nodes) >= MAX_NODES:
+        hit_cap = True
     return {"nodes": nodes, "edges": edges[:40], "files": files,
-            "signals": {k: sorted(v) for k, v in signals.items()}, "truncated": truncated}
+            "signals": {k: sorted(v) for k, v in signals.items()},
+            "truncated": bool(truncated or hit_cap)}
 
 def rel(fqn):
     p = FQN.get(fqn)
@@ -440,12 +438,6 @@ def main():
         return fqn, None
 
     out = {}
-    old_path = OUT
-    if ONLY is not None and os.path.exists(old_path):
-        try:
-            out = json.load(open(old_path)).get("chains", {})
-        except Exception:
-            out = {}
     for e in entries:
         if e["kind"] not in ("jsf", "jsf-man", "http", "mq-consume", "job"):
             continue
@@ -456,8 +448,8 @@ def main():
             continue
         m = e["coord"].split("#")[-1] if "#" in e["coord"] else None
         if e["kind"] == "http":
-            # coord is "POST /path"; method name is the tail of id
-            m = e["id"].split("#")[-1]
+            # coord is "POST /path"; method name is the tail of id (可能被追加 @<coord> 去重后缀)
+            m = e["id"].split("#")[-1].split("@")[0]
         info = parse_class(fqn)
         if e["kind"] in ("mq-consume", "job"):
             # 入口没有 #method：取该方法行号对应的 public 方法；job 优先 execute

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.guanwenbo.system-map",
   "name": "System Map 系统能力地图",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "给一个 Java/JSF（或多栈）仓库生成可提交的「系统能力地图」：入口清单 + 调用链摘要 + 按模块聚合的能力卡片，并带自检与增量刷新口径。技能 + 5 个零依赖 Python 脚本。",
   "main": "main.js",
   "author": "guanwenbo",

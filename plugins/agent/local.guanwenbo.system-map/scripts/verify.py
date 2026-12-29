@@ -43,7 +43,7 @@ for e in entries:
     elif e["kind"] == "http":
         name = e["id"].split("#")[-1].split("@")[0]
     elif e["kind"] == "mq-consume":
-        name = "onMessage"
+        name = None   # @JmqListener 可在任意方法名上
     checked += 1
     if name and name not in win:
         bad.append((e["id"], f"line {ln} 附近没找到 {name}"))
@@ -82,19 +82,23 @@ def annotation_ifaces():
     for p in glob.glob(os.path.join(ROOT, "**", "*.java"), recursive=True):
         if "/target/" in p or "/src/test/" in p:
             continue
-        t = read(p)
+        raw = read(p)
+        t = re.sub(r"/\*.*?\*/", "", raw, flags=re.S)
+        t = re.sub(r"(?m)//.*$", "", t)
         if "@BootService" not in t and "@JSFProvider" not in t and "@JsfProvider" not in t:
             continue
-        t = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
-        t = re.sub(r"(?m)//.*$", "", t)
+        if "@BootService" in t and "bindingType" in t and '"jsf"' not in t:
+            continue  # 纯非 jsf 绑定
         im = re.search(r"\bclass\s+\w+[^{]*?\bimplements\s+([\w\.,\s<>]+?)\s*(?:extends\b|\{)", t, re.S)
         if not im:
             continue
+        pkg = (re.search(r"(?m)^package\s+([\w\.]+);", t) or [None, ""])[1]
         imps = dict((x.split(".")[-1], x) for x in re.findall(r"(?m)^\s*import\s+([\w\.]+);", t))
         for part in im.group(1).split(","):
             name = part.split("<")[0].strip().split(".")[-1]
-            if name:
-                out.add(imps.get(name, name))
+            if not name:
+                continue
+            out.add(imps.get(name, (pkg + "." + name) if pkg else name))
     return out
 
 xml_ifaces |= annotation_ifaces()
@@ -174,4 +178,18 @@ for e in sample:
 print(f"[C] 抽查 40 条入口：digest 常量在入口类文件中直接出现 {ok}/{tot}（下界，其余在链路下游类里）")
 
 # ---------- 汇总 ----------
-print("\n结论：A 异常 0 且 B 各差 ≤2 → 地图可提交；否则先修脚本。")
+problems = []
+if bad:
+    problems.append(f"[A] 坐标异常 {len(bad)}")
+if miss or extra:
+    problems.append(f"[B1] JSF 差集 漏{len(miss)} 多{len(extra)}")
+if abs(exp_http - map_http) > 2:
+    problems.append(f"[B2] HTTP 差 {abs(exp_http - map_http)}")
+if exp_mq != map_mq:
+    problems.append(f"[B3] MQ 差 {exp_mq - map_mq}")
+if exp_flow != map_flow or exp_job != map_job:
+    problems.append(f"[B4] flow/job 不一致")
+if problems:
+    print("\n结论：× 不可提交 → " + "；".join(problems))
+    sys.exit(1)
+print("\n结论：✓ A 异常 0 且 B 各差 0 → 地图可提交。")

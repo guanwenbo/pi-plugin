@@ -61,10 +61,17 @@ def main():
     if target == old_sha and not FULL:
         print(f"up to date: base_sha == {target[:10]} ({old.get('generated_at','?')})")
         return
+    # 基线校验：当前工作树必须已经包含 target（否则会「扫旧代码、盖新 base_sha」，以后永久漏更新）
+    if old_sha and not FULL:
+        anc = subprocess.run(["git", "-C", ROOT, "merge-base", "--is-ancestor", target, "HEAD"])
+        if anc.returncode != 0:
+            raise SystemExit(
+                f"HEAD 还没包含 {branch} 的最新提交 {target[:10]}；先 `git merge origin/{branch}`（或 rebase）再跑 refresh.py"
+            )
 
     changed = []
     if old_sha and not FULL:
-        raw = git("diff", "--name-only", f"{old_sha}..{target}", "--", "*/src/main/*")
+        raw = git("diff", "--name-only", f"{old_sha}..{target}", "--", "src/main/*", "*/src/main/*")
         changed = [l for l in raw.splitlines() if l.strip()]
     print(f"base {old_sha[:10] or '-'} -> {target[:10]}   changed files: {len(changed)}")
 
@@ -81,7 +88,7 @@ def main():
     print(f"shared files changed: {shared_hit}  modules touched: {sorted(hit_modules)}  unmapped: {unknown_hit}")
 
     old_by_id = {e["id"]: e for e in old.get("entries", [])}
-    CHAINABLE = ("jsf", "jsf-man", "http")
+    CHAINABLE = ("jsf", "jsf-man", "http", "mq-consume", "job")
     affected = []
     for e in new["entries"]:
         o = old_by_id.get(e["id"])
@@ -90,7 +97,7 @@ def main():
             if d:
                 e["digest"] = d
             continue
-        if not d:
+        if FULL or not d:
             affected.append(e["id"]); continue
         if shared_hit or unknown_hit or e["module"] in hit_modules or e["code"].get("file") in changed_set:
             affected.append(e["id"]); continue
@@ -99,13 +106,16 @@ def main():
 
     print(f"affected entries: {len(affected)} / {len(new['entries'])}")
     if affected:
-        ids_file = os.path.join(MAPDIR, ".refresh-ids")
-        open(ids_file, "w").write("\n".join(affected))
-        try:
-            run("chain.py", "--ids-file", ids_file)
-            run("condense.py")
-        finally:
-            os.remove(ids_file)
+        if FULL:
+            run("chain.py")
+        else:
+            ids_file = os.path.join(MAPDIR, ".refresh-ids")
+            open(ids_file, "w").write("\n".join(affected))
+            try:
+                run("chain.py", "--ids-file", ids_file)
+            finally:
+                os.remove(ids_file)
+        run("condense.py")
         new = json.load(open(IDX))
         new["base_sha"] = target
         new["generated_at"] = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")

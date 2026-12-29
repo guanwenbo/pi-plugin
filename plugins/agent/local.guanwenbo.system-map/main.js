@@ -15,7 +15,7 @@ const updater = require("./updater.js");
 
 const TOOL_NAME = "system_map_scripts";
 const COMMAND_ID = "local.guanwenbo.system-map.generate";
-const SCRIPTS = ["scan.py", "chain.py", "condense.py", "render_module.py", "verify.py", "refresh.py"];
+const SCRIPTS = ["smlib.py", "scan.py", "chain.py", "condense.py", "render_module.py", "verify.py", "refresh.py"];
 const PLUGIN_DIR = __dirname;
 const OWN_MANIFEST = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "manifest.json"), "utf8"));
 const BACKUP_DIR = path.join(os.tmpdir(), "pi-system-map-update");

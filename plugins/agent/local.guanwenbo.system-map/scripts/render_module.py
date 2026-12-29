@@ -8,6 +8,7 @@ Module display names / groups come from <repo>/doc/system-map/modules.json
 """
 import json
 import os
+import re
 import sys
 
 ROOT = sys.argv[1]
@@ -66,7 +67,19 @@ def table(rows, header):
         out.append("| " + " | ".join(r) + " |")
     return "\n".join(out)
 
-def render(mod, entries):
+def preserved_section(path):
+    """读旧页面里手写的「## 已核实的边界」一节（到下一个 `## ` 为止）"""
+    if not os.path.exists(path):
+        return ""
+    try:
+        txt = open(path, encoding="utf-8").read()
+    except Exception:
+        return ""
+    m = re.search(r"(?ms)^## 已核实的边界.*?(?=^## |\Z)", txt)
+    return m.group(0).rstrip() + "\n\n" if m else ""
+
+
+def render(mod, entries, keep=""):
     kinds = {}
     for e in entries:
         kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
@@ -81,6 +94,8 @@ def render(mod, entries):
     head.append(f"> 清单来源：`../index.json`（`module==\"{mod}\"`）。")
     head.append("")
     L = head
+    if keep:
+        L = head + [keep]
 
     def sect(title, items):
         if not items:
@@ -142,7 +157,7 @@ mods = sorted(by) if WHICH == "ALL" else [WHICH]
 for m in mods:
     p = os.path.join(OUTDIR, m + ".md")
     with open(p, "w", encoding="utf-8") as fh:
-        fh.write(render(m, by[m]))
+        fh.write(render(m, by[m], preserved_section(p)))
     print(f"{m:24} {len(by[m]):3} entries -> doc/system-map/modules/{m}.md")
 
 # orphan cleanup: pages whose module no longer exists（除非像 lottery 这种手工页被删）

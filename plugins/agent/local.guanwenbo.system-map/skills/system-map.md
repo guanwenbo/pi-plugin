@@ -56,7 +56,7 @@ doc/system-map/
 
 0. **定基线分支**：默认 `master`；用户明确说了「基于 xxx 分支分析」就用那个分支。
    先拉最新：`git -C <repo> fetch origin <base_branch>`，用 `git rev-parse origin/<base_branch>` 拿到 sha。
-1. **拿脚本**：调工具 `plugin_local_guanwenbo_system_map_scripts`（`{action:"path"}`）拿到内置 `scripts/` 绝对路径；
+1. **拿脚本**：调工具 `plugin_local_guanwenbo_system_map_system_map_scripts`（`{action:"path"}`，工具需先用 ToolSearch 激活）拿到内置 `scripts/` 绝对路径；
    仓库里已有 `doc/system-map/*.py` 时优先用仓库自带的那份。
 2. **拉最新 → 基于基线分支建新分支快照**（一定先 fetch，不要用本地旧的 master）：
    ```bash
@@ -77,7 +77,7 @@ doc/system-map/
    ```
    **日常刷新不要全量**：直接 `python3 doc/system-map/refresh.py <repo>`（见「刷新」一节）。
 5. **补 MAP.md 的人工段**：系统定位一句话（读 README/pom 得出）、分层职责表（按仓库**真实**的 maven/包结构填，别套模板）。系统有领域枚举（如 `ActivityTypeEnum`）时把模块表对齐它。
-6. **抽查模块页**：把核实过的模块在 `render_module.py` 的 `REVIEWED` 里加上，并手写「已核实的边界」（踩坑）一节；没核实的保持「待人工复核」。
+6. **抽查模块页**：把核实过的模块 id 加到 `doc/system-map/modules.json` 的 `reviewed` 数组，并在该模块页手写「## 已核实的边界」一节（render_module 重渲染时会保留这一节）；没核实的保持「待人工复核」。
 7. **提交到新分支**（不是 master、不是用户当前分支）：
    `docs(system-map): 新增系统能力地图（入口清单 + 调用链摘要 + N 个模块页）`，提交信息里写基线分支和 sha。
 8. **回复必须告诉用户新分支是什么**，至少包含：
@@ -93,7 +93,7 @@ doc/system-map/
 | 入口 | `*jsf-provider*.xml`（全仓 glob，不写死路径）的 `<jsf:provider>` 接口方法（jsf / jsf-man）；controller 的 `@*Mapping`；`JmqConsumerRegister` 的 `consumer.subscribe`；`liteflow/*.el.xml` 的 `<chain>`；`easyjob.properties` 的 `jdd.easyjob.desc.*`；下游 `jsf-consumer.xml`（只做边） |
 | impl 解析 | `<bean id class>` → 没有则按 `ref` 首字母大写当类名，在 `.provider.` 包里找（大多数是 `@Service` 自动注册） |
 | 链路 | **JSF / HTTP / MQ / job 都能跟**（MQ 取 listener 方法、job 优先 `execute`）；从入口方法 BFS，≤8 层 / 200 节点；字段类型 → import → 接口 → `implements` 实现类 → `extends` 父类 逐级兜底；DAO / RPC / MQ 记副作用终点不再下钻；跳过 DTO/VO/BO/Enum/Converter/Utils；包级私有方法也能识别 |
-| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`（`DuccConstants.*` **+ `@LafValue`/`@Value` 配置字段被 getter 读到**）、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
+| 写入地图 | `flow` ≤10 步跨类里程碑（控制器内部 helper 折叠）、`tables`、`jimdb_keys`、`ducc`（`DuccConstants.*` **+ `@LafValue` 配置字段被 getter 读到**；`@Value("${…topic}")` 字段被引用记 `mq_topic`）、`rpc`、`mq`、`flow_ref`（`startFlow(XxxConstants.flowName.Y)` → 流程名）、`risk`（锁数 / 事务） |
 | 不写入 | 字段/SQL 细节、DTO 转换、日志、monitor、getter |
 
 ## 模块归类
@@ -135,6 +135,7 @@ python3 doc/system-map/verify.py <repo>
 
 ```bash
 git -C <repo> fetch origin <base_branch>
+git -C <repo> merge origin/<base_branch>              # 必须先把基线合并进当前分支（refresh 会校验 HEAD 是否已包含 target）
 python3 doc/system-map/refresh.py <repo>              # 按 index.json 的 base_branch（默认 master）对比
 python3 doc/system-map/refresh.py <repo> --branch dev # 换一个基线分支
 python3 doc/system-map/refresh.py <repo> --to <sha>   # 指定目标 commit
@@ -153,6 +154,7 @@ python3 doc/system-map/refresh.py <repo> --full       # 强制全量重跑
 实测（airp-fdc-marketing，7 个改动文件、2 个模块）：受影响 **13 / 411** 条入口，全流程 3.3s。
 （共享文件一改就是全量，这是对的——常量/工具改的是所有模块。）
 
+- `refresh.py` 会在扫描前校验 `git merge-base --is-ancestor <target> HEAD`：工作树没合并基线最新提交就直接非零退出，避免「扫旧代码、盖新 base_sha」造成永久漏更新。
 - 每周定时：`refresh.py` + 输出「过期清单」（新增入口未登记 / 坐标漂移 / `what` 为空）。
 - CI：`verify.py` 的 B 段差集非 0 = 有对外入口没登记 → 要求同 PR 更新地图。
 
