@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T02:56:07.092Z",
+  "generatedAt": "2026-12-29T07:33:54.533Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -17,11 +17,11 @@
       "notes": "1.0.0 正式版：命令面板命令 + 内置自更新（latest.json + releases/*.piplug）"
     },
     "local.guanwenbo.ponytail": {
-      "version": "1.0.0",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.ponytail-1.0.0.piplug",
-      "sha256": "0cfa4e6b9ae4d90e7ba8bfdf2de61f9a281ae3fc1f629f15f306f5eef7da5906",
-      "size": 24873,
-      "notes": "1.0.0 首个正式版：迁自 DietrichGebert/ponytail v5.3.3（MIT），5 技能（核心规则/review/audit/debt/help），纯技能包仅注入提示词"
+      "version": "1.0.1",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.ponytail-1.0.1.piplug",
+      "sha256": "9502a048c871eb17c6e53a2aca4ef5a6c2ffd0cc5b3c076e18c05e059cd53f4a",
+      "size": 25234,
+      "notes": "1.0.1：ponytail-review 明确「没有发现是合法答案，不要凑数编问题；每条发现必须引到具体 path:line 或具体执行对比，引不出就不写」"
     },
     "local.guanwenbo.captcha-kit": {
       "version": "0.1.0",
@@ -57,6 +57,20 @@
       "sha256": "51cb919af66c8eb3e3da8a943463cac0d218791428733c4344ac4174cf93e432",
       "size": 62562,
       "notes": "0.18.0：插件迁入 pi-plugin 仓库发布；自更新通道改为本仓 latest.json（按 id 取条目、sha256 校验），id 与全部工具不变；工作流资产在 workflow/，打包前自动内嵌"
+    },
+    "local.guanwenbo.project-knowledge": {
+      "version": "0.4.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.project-knowledge-0.4.0.piplug",
+      "sha256": "3a5d64df057a5d132ed464dd41ea423a6dac984ac54a416a555ac7277cff4cfc",
+      "size": 122578,
+      "notes": "0.4.0 fork：条目新增 cue/evidence/confidence/verdict 四个 frontmatter 字段（propose 必填、确认卡片与面板都显示、落盘写入，旧条目兼容）；loadCorpus 忽略 INDEX.md，每次确认保存后按 cue 确定性重建 .workflow/knowhow/INDEX.md；id 改为 local.guanwenbo.project-knowledge，工具前缀变为 plugin_local_guanwenbo_project_knowledge_*"
+    },
+    "local.guanwenbo.skill-learning": {
+      "version": "0.3.0",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.skill-learning-0.3.0.piplug",
+      "sha256": "3a7276edf0dc5cdbc17a28dc29d9e3c6e27b2cb50c4b7c0aa3421a91567db026",
+      "size": 84697,
+      "notes": "0.3.0 fork：插件 id 改为 local.guanwenbo.skill-learning（命令 id/PLUGIN_ID 同步）；skills/skill-learning.md 与 REVIEW_SYSTEM 增加四条硬门槛（无前后行为对比不写、confounded 收窄到单一机制或 NO_ENTRY、一次最多一条 lesson、KEEP_BASE 与 NO_ENTRY 是合法结果）；补 MPL-2.0 LICENSE"
     }
   }
 }
