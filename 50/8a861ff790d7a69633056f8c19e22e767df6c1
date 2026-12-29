@@ -1,0 +1,14 @@
+latest.json
+  h_b98c004121ae66 3,62-66,69-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "508a861ff790d7a69633056f8c19e22e767df6c1",
+  "prompts": {},
+  "humans": {
+    "h_b98c004121ae66": {
+      "author": "gwbgwb <guanwenbo@jd.com>"
+    }
+  }
+}
