@@ -34,8 +34,13 @@ node scripts/pack.mjs  plugins/agent/local.guanwenbo.system-map
 
 ## 用法（对话里）
 
-装好后直接说：「给 `<仓库路径>` 做一份系统能力地图」。
-agent 会按 `skills/system-map.md` 的流程：取脚本 → 以 `origin/master` 建快照 → 跑 5 个脚本 → 补 MAP.md 人工段 → 提交前跑 `verify.py`。
+装好后直接说：「给 `<仓库路径>` 做一份系统能力地图」（可选：「基于 `dev` 分支分析」）。
+
+agent 按 `skills/system-map.md` 的流程：
+1. **先 fetch 最新代码**：`git fetch origin <基线分支>`，基线默认 `master`，用户指定就用指定的；
+2. **基于基线分支建新分支** `docs/system-map`（独立 worktree，不动用户当前分支）；
+3. 跑 5 个脚本 → 补 MAP.md 人工段 → `verify.py` 自检；
+4. **提交到新分支**（不是 master），最后**告诉用户新分支名**、基线 sha、提交与是否 push。
 
 之后每周/每次 master 前进，只需 `python3 doc/system-map/refresh.py <repo>`：它按 `index.json` 里记的 `base_sha` 做增量，只重扫改到的入口。
 

@@ -35,14 +35,18 @@ doc/system-map/
 
 ## 流程
 
+0. **定基线分支**：默认 `master`；用户明确说了「基于 xxx 分支分析」就用那个分支。
+   先拉最新：`git -C <repo> fetch origin <base_branch>`，用 `git rev-parse origin/<base_branch>` 拿到 sha。
 1. **拿脚本**：调工具 `plugin_local_guanwenbo_system_map_scripts`（`{action:"path"}`）拿到内置 `scripts/` 绝对路径；
    仓库里已有 `doc/system-map/*.py` 时优先用仓库自带的那份。
-2. **建基线快照**：
+2. **拉最新 → 基于基线分支建新分支快照**（一定先 fetch，不要用本地旧的 master）：
    ```bash
-   git -C <repo> fetch origin master
-   git -C <repo> worktree add <tmp> -b docs/system-map origin/master
+   git -C <repo> fetch origin <base_branch>          # 默认 master
+   git -C <repo> worktree add <repo>-system-map -b docs/system-map origin/<base_branch>
    ```
-   不要在主工作区切分支去改用户的东西。分支被别的 worktree 占用会报错，见「陷阱」。
+   - 新分支名固定用 `docs/system-map`（已存在就 `git -C <repo> worktree add <repo>-system-map docs/system-map` 复用它继续提交，或先 `git fetch origin docs/system-map` 对齐后再更新）。
+   - 不要在主工作区切分支去改用户的东西；用户当前在哪个分支都无所谓。
+   - 分支被别的 worktree 占用会报错，见「陷阱」。
 3. **复制脚本**到 `<tmp>/doc/system-map/`。
 4. **跑管线**（四个脚本依次，第一个参数都是仓库根目录）：
    ```bash
@@ -55,7 +59,13 @@ doc/system-map/
    **日常刷新不要全量**：直接 `python3 doc/system-map/refresh.py <repo>`（见「刷新」一节）。
 5. **补 MAP.md 的人工段**：系统定位一句话（读 README/pom 得出）、分层职责表（按仓库**真实**的 maven/包结构填，别套模板）。系统有领域枚举（如 `ActivityTypeEnum`）时把模块表对齐它。
 6. **抽查模块页**：把核实过的模块在 `render_module.py` 的 `REVIEWED` 里加上，并手写「已核实的边界」（踩坑）一节；没核实的保持「待人工复核」。
-7. **提交**：`docs(system-map): 新增系统能力地图（入口清单 + 调用链摘要 + N 个模块页）`，基线 sha 写进提交信息。
+7. **提交到新分支**（不是 master、不是用户当前分支）：
+   `docs(system-map): 新增系统能力地图（入口清单 + 调用链摘要 + N 个模块页）`，提交信息里写基线分支和 sha。
+8. **回复必须告诉用户新分支是什么**，至少包含：
+   - 新分支名（如 `docs/system-map`）
+   - 基线（`origin/<base_branch>` @ `<sha>`）
+   - 提交 hash、是否已 push、创建 MR 的链接（如果 push 了）
+   - 仓库里还没 push 的话，把 push 命令给用户
 
 ## 扫描口径（脚本已实现，复核/改脚本时对照）
 
@@ -96,15 +106,17 @@ python3 doc/system-map/verify.py <repo>
 
 ## 刷新（地图保鲜）——已记基线，默认增量
 
-`index.json` 顶层记着 `base_sha`（= 生成时 `origin/master` 的 commit）、`generated_at`、`counts`。
+`index.json` 顶层记着 `base_sha`（生成时的基线 commit）、`base_branch`（基线分支，默认 master）、`generated_at`、`counts`。
 所以下次只跑一条命令即可：
 
 ```bash
-git -C <repo> fetch origin master
-python3 doc/system-map/refresh.py <repo>          # 默认对比 origin/master
+git -C <repo> fetch origin <base_branch>
+python3 doc/system-map/refresh.py <repo>              # 按 index.json 的 base_branch（默认 master）对比
+python3 doc/system-map/refresh.py <repo> --branch dev # 换一个基线分支
 python3 doc/system-map/refresh.py <repo> --to <sha>   # 指定目标 commit
 python3 doc/system-map/refresh.py <repo> --full       # 强制全量重跑
 ```
+刷新要在「地图所在的那个新分支」的工作树里跑，提交也提到那个分支（不直接推 master）。
 
 `refresh.py` 的行为：
 1. 读 `index.json` 的 `base_sha`；与目标 sha 相同 → 打印 `up to date` 直接退出；

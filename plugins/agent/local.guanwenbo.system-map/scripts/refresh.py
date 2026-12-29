@@ -18,6 +18,7 @@ MAPDIR = os.path.join(ROOT, "doc/system-map")
 IDX = os.path.join(MAPDIR, "index.json")
 FULL = "--full" in sys.argv
 TARGET = sys.argv[sys.argv.index("--to") + 1] if "--to" in sys.argv else None
+BRANCH_ARG = sys.argv[sys.argv.index("--branch") + 1] if "--branch" in sys.argv else None
 
 def git(*a):
     return subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True).stdout.strip()
@@ -46,9 +47,10 @@ def main():
         raise SystemExit(1)
     old = json.load(open(IDX))
     old_sha = old.get("base_sha") or ""
-    target = TARGET or git("rev-parse", "origin/master")
+    branch = BRANCH_ARG or old.get("base_branch") or "master"
+    target = TARGET or git("rev-parse", "origin/" + branch)
     if not target:
-        raise SystemExit("cannot resolve origin/master (git fetch origin master first)")
+        raise SystemExit(f"cannot resolve origin/{branch} (run: git fetch origin {branch})")
     if target == old_sha and not FULL:
         print(f"up to date: base_sha == {target[:10]} ({old.get('generated_at','?')})")
         return
@@ -63,6 +65,7 @@ def main():
     run("scan.py")
     new = json.load(open(IDX))
     new["base_sha"] = target
+    new["base_branch"] = branch
     new["generated_at"] = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
     # 变更文件 → 受影响范围：共享代码/公共模块=全量；否则按模块

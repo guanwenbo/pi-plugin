@@ -5,6 +5,9 @@ Emits docs/system-map/index.json skeleton + stats. Never modifies source.
 import os, re, json, sys, glob, subprocess
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
+BASE_BRANCH = "master"
+if "--branch" in sys.argv:
+    BASE_BRANCH = sys.argv[sys.argv.index("--branch") + 1]
 MODULES = ["fdc-marketing-api", "fdc-marketing-man-api", "fdc-marketing-application",
            "fdc-marketing-domain", "fdc-marketing-web", "fdc-marketing-common", "fdc-marketing-bootstrap"]
 SRC_BASES = []
@@ -355,10 +358,11 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     def _git(*a):
         return subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True).stdout.strip()
-    head = _git("rev-parse", "--verify", "origin/master") or _git("rev-parse", "HEAD")
+    head = _git("rev-parse", "--verify", "origin/" + BASE_BRANCH) or _git("rev-parse", "HEAD")
     import datetime, collections as _c
     doc = {"system": os.path.basename(ROOT.rstrip("/")), "base_sha": head,
            "generated_at": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+           "base_branch": BASE_BRANCH,
            "generated_by": "scan.py v1",
            "counts": dict(_c.Counter(e["kind"] for e in entries)),
            "edges": {"jsf_consumers": downstream()}, "entries": entries}
