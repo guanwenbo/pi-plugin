@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T11:49:52.003Z",
+  "generatedAt": "2026-12-29T11:55:42.665Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -73,11 +73,11 @@
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     },
     "local.guanwenbo.system-map": {
-      "version": "0.2.1",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.2.1.piplug",
-      "sha256": "64787f8ebd85c9f79a6ab1acdeac3a76e65ad0206d620bfd69698b9808476d6a",
-      "size": 70798,
-      "notes": "0.2.1：skill 明确「形态固定、不要反问」——不要问 Markdown/HTML、不要问哪个分支；只有仓库不明或用户要另一种形态才问"
+      "version": "0.2.2",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.2.2.piplug",
+      "sha256": "cc7a5c6d61852ed1f6aae54d80271adff8470c2381162be77f2e264ea31d2661",
+      "size": 74172,
+      "notes": "0.2.2：新增命令面板入口「System Map：为当前仓库生成 / 刷新能力地图」（判断有无地图 → 复制生成/刷新指令 + toast）"
     }
   }
 }
