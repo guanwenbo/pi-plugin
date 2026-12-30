@@ -67,16 +67,27 @@ def table(rows, header):
         out.append("| " + " | ".join(r) + " |")
     return "\n".join(out)
 
+GENERATED_HEADINGS = ("## JSF ·", "## HTTP ·", "## MQ 消费", "## 编排流程", "## 定时任务", "## 待补")
+
+
 def preserved_section(path):
-    """读旧页面里手写的「## 已核实的边界」一节（到下一个 `## ` 为止）"""
+    """读旧页面里所有「非生成」的 ## 章节（手写的边界 / 主流程 / 落点…），渲染时原样保留。"""
     if not os.path.exists(path):
         return ""
     try:
         txt = open(path, encoding="utf-8").read()
     except Exception:
         return ""
-    m = re.search(r"(?ms)^## 已核实的边界.*?(?=^## |\Z)", txt)
-    return m.group(0).rstrip() + "\n\n" if m else ""
+    parts = re.split(r"(?m)^(?=## )", txt)
+    kept = []
+    for part in parts:
+        if not part.startswith("## "):
+            continue
+        first = part.splitlines()[0].strip()
+        if any(first.startswith(h) for h in GENERATED_HEADINGS):
+            continue
+        kept.append(part.rstrip() + "\n\n")
+    return "".join(kept)
 
 
 def render(mod, entries, keep=""):
@@ -156,8 +167,10 @@ os.makedirs(OUTDIR, exist_ok=True)
 mods = sorted(by) if WHICH == "ALL" else [WHICH]
 for m in mods:
     p = os.path.join(OUTDIR, m + ".md")
+    keep = preserved_section(p)          # 必须在 open(p, "w") 截断文件之前读
+    text = render(m, by[m], keep)
     with open(p, "w", encoding="utf-8") as fh:
-        fh.write(render(m, by[m], preserved_section(p)))
+        fh.write(text)
     print(f"{m:24} {len(by[m]):3} entries -> doc/system-map/modules/{m}.md")
 
 # orphan cleanup: pages whose module no longer exists（除非像 lottery 这种手工页被删）

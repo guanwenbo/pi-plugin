@@ -77,7 +77,7 @@ doc/system-map/
    ```
    **日常刷新不要全量**：直接 `python3 doc/system-map/refresh.py <repo>`（见「刷新」一节）。
 5. **补 MAP.md 的人工段**：系统定位一句话（读 README/pom 得出）、分层职责表（按仓库**真实**的 maven/包结构填，别套模板）。系统有领域枚举（如 `ActivityTypeEnum`）时把模块表对齐它。
-6. **抽查模块页**：把核实过的模块 id 加到 `doc/system-map/modules.json` 的 `reviewed` 数组，并在该模块页手写「## 已核实的边界」一节（render_module 重渲染时会保留这一节）；没核实的保持「待人工复核」。
+6. **抽查模块页**：把核实过的模块 id 加到 `doc/system-map/modules.json` 的 `reviewed` 数组，并在该模块页手写「## 已核实的边界」一节（render_module 重渲染时会保留**所有非生成的 `##` 章节**：已核实的边界 / 主流程 / 落点…）；没核实的保持「待人工复核」。
 7. **提交到新分支**（不是 master、不是用户当前分支）：
    `docs(system-map): 新增系统能力地图（入口清单 + 调用链摘要 + N 个模块页）`，提交信息里写基线分支和 sha。
 8. **回复必须告诉用户新分支是什么**，至少包含：
