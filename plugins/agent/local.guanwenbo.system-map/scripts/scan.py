@@ -118,7 +118,8 @@ def lookup_suffix(suffix):
     return None
 
 def clean(s, limit=110):
-    s = re.sub(r"\s+", " ", (s or "")).strip()
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\*+", "", s).strip()
     s = re.split(r"\s@(?:param|return|date|author)\b", s)[0].strip()
     s = s.strip(" /").strip()
@@ -399,8 +400,25 @@ def annotation_jobs():
         out.append({"name": fqn.split(".")[-1], "src": rel(p), "line": line, "what": class_doc(read(p))})
     return out
 
+def interface_jobs():
+    """类里 implements ...ScheduleFlowTask / 有 doTask(ScheduleContext) / execute(JobContext) 的 job 类"""
+    out = []
+    for fqn, p in FQN.items():
+        text = strip_java_comments(read(p))
+        m = re.search(r"\b(doTask|execute)\s*\(\s*(?:final\s+)?(?:ScheduleContext|JobContext)\s+\w+", text)
+        if "ScheduleFlowTask" not in text and not m:
+            continue
+        if not m:
+            m = re.search(r"\b(doTask|execute)\s*\(", text)
+        if not m:
+            continue
+        line = text[:m.start()].count("\n") + 1
+        out.append({"name": fqn.split(".")[-1], "src": rel(p), "line": line,
+                    "what": class_doc(read(p))})
+    return out
+
 def jobs():
-    out = list(annotation_jobs())
+    out = list(annotation_jobs()) + interface_jobs()
     for f in glob.glob(os.path.join(ROOT, "**", "easyjob.properties"), recursive=True):
         if "/target/" in f:
             continue
@@ -408,8 +426,15 @@ def jobs():
             m = re.match(r"jdd\.easyjob\.desc\.(\w+)\s*=", line.strip())
             if m:
                 out.append({"name": m.group(1), "src": rel(f), "line": None, "what": ""})
-    seen, uniq = set(), []
+    by_lower = {j["name"].lower(): j for j in out if str(j.get("src", "")).endswith(".java")}
+    merged = []
     for j in out:
+        low = j["name"].lower()
+        if not str(j.get("src", "")).endswith(".java") and low in by_lower:
+            continue          # 同名已有 Java 类版本（能跟链路），丢弃 properties 这条
+        merged.append(j)
+    seen, uniq = set(), []
+    for j in merged:
         if j["name"] in seen:
             continue
         seen.add(j["name"])

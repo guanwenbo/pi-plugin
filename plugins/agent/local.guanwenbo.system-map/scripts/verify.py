@@ -152,13 +152,25 @@ print(f"[B3] MQ subscribe {exp_mq}，地图 {map_mq}")
 # B4 flow / job
 exp_flow = sum(len(re.findall(r'<chain\s+name\s*=\s*"', read(p))) for p in glob.glob(os.path.join(ROOT, "**/liteflow/*.el.xml"), recursive=True) if "/target/" not in p)
 map_flow = sum(1 for e in entries if e["kind"] == "flow")
-exp_job = sum(len(re.findall(r"(?m)^jdd\.easyjob\.desc\.\w+\s*=", read(p))) for p in glob.glob(os.path.join(ROOT, "**/easyjob.properties"), recursive=True) if "/target/" not in p)
+exp_job_names = set()
+for p in glob.glob(os.path.join(ROOT, "**", "easyjob.properties"), recursive=True):
+    if "/target/" in p:
+        continue
+    for line in read(p).splitlines():
+        m = re.match(r"jdd\.easyjob\.desc\.(\w+)\s*=", line.strip())
+        if m:
+            exp_job_names.add(m.group(1).lower())
+job_classes = set()
 for p in glob.glob(os.path.join(ROOT, "**", "*.java"), recursive=True):
     if "/target/" in p or "/src/test/" in p:
         continue
     t = read(p)
-    if "@DongJob" in t:
-        exp_job += len(re.findall(r"@DongJob\b", re.sub(r"/\*.*?\*/", "", t, flags=re.S)))
+    t2 = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
+    t2 = re.sub(r"(?m)//[^\n]*$", "", t2)
+    decl = re.search(r"\b(doTask|execute)\s*\(\s*(?:final\s+)?(?:ScheduleContext|JobContext)\s+\w+", t2)
+    if "@DongJob" in t2 or "ScheduleFlowTask" in t2 or decl:
+        job_classes.add(os.path.basename(p)[:-5])
+exp_job = len(job_classes | {n for n in exp_job_names if n not in {c.lower() for c in job_classes}})
 map_job = sum(1 for e in entries if e["kind"] == "job")
 print(f"[B4] flow {exp_flow} vs {map_flow}；job {exp_job} vs {map_job}")
 

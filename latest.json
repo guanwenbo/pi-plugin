@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T01:53:23.495Z",
+  "generatedAt": "2026-12-30T03:10:25.763Z",
   "plugins": {
     "local.guanwenbo.archify": {
       "version": "1.0.0",
@@ -73,11 +73,11 @@
       "notes": "0.3.1：修 manifest.repository 写成对象导致宿主 PLUGIN_INVALID 装不上（改为字符串 URL）。其余同 0.3.0：id 改到 local.guanwenbo.skill-learning、四条硬门槛、补 MPL-2.0 LICENSE"
     },
     "local.guanwenbo.system-map": {
-      "version": "0.4.3",
-      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.4.3.piplug",
-      "sha256": "78fa03190eb3d2238ad7f6976fac3d2ce25ed36ce2ebf2f2fcca5599b691ab8a",
-      "size": 114018,
-      "notes": "0.4.3：修 render_module 先 open('w') 截断再读导致手写章节必丢的 bug；保留规则扩为「所有非生成 ## 章节」"
+      "version": "0.4.4",
+      "url": "https://raw.githubusercontent.com/guanwenbo/pi-plugin/main/releases/local.guanwenbo.system-map-0.4.4.piplug",
+      "sha256": "0db52b8c2cb10c29407c4653ad2ce2adbff3299294b30ea1d62ffb4f82af42ed",
+      "size": 115601,
+      "notes": "0.4.4：定时任务补全——除 easyjob.properties/@DongJob 外，识别 implements ScheduleFlowTask 与 doTask(ScheduleContext)/execute(JobContext) 的调度类（marketing job 2→16，全部进调用链）；verify 的 job 独立枚举同步；class_doc 去掉 javadoc 的 HTML 标签"
     }
   }
 }
